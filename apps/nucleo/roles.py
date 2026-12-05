@@ -1,0 +1,9 @@
+"""Roles de la plataforma. Cada rol es un grupo de Django."""
+
+BENEFICIARIO = "Beneficiario"
+REVISOR = "Revisor FOEST"
+COORDINADOR = "Coordinador FOEST"
+ADMINISTRADOR = "Administrador"
+
+TODOS = (BENEFICIARIO, REVISOR, COORDINADOR, ADMINISTRADOR)
+PERSONAL_FOEST = (REVISOR, COORDINADOR, ADMINISTRADOR)

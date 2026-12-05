@@ -1,0 +1,24 @@
+[project]
+name = "foest"
+version = "0.1.0"
+description = "Plataforma FOEST: cargue y validación de documentos"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+# E/F/W: errores básicos · I: orden de imports · B: errores comunes · S: seguridad (Bandit)
+# DJ: buenas prácticas Django · UP: sintaxis moderna
+select = ["E", "F", "W", "I", "B", "S", "DJ", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
+"config/settings/*" = ["F405", "F403"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+python_files = ["test_*.py"]
+addopts = "-ra"

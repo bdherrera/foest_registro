@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Django
+/staticfiles/
+/media/
+db.sqlite3
+
+# Entorno
+.env
+
+# Datos reales: NUNCA al repositorio (bases FOEST, SISBÉN, soportes)
+*.xlsx
+*.xls
+*.csv
+/datos/
+/data/
+
+# Editor
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

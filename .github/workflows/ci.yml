@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  calidad-y-pruebas:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: foest_test
+          POSTGRES_USER: foest
+          POSTGRES_PASSWORD: foest_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U foest"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://foest:foest_ci@localhost:5432/foest_test
+      DJANGO_SECRET_KEY: clave-solo-para-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+      - run: pip install -r requirements/dev.txt
+      - name: Estilo y seguridad del código (Ruff)
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Migraciones al día
+        run: python manage.py makemigrations --check --dry-run --settings=config.settings.test
+      - name: Pruebas
+        run: pytest
+      - name: Vulnerabilidades en dependencias
+        run: pip-audit -r requirements/base.txt
