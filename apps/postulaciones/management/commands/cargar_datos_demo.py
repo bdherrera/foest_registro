@@ -29,7 +29,7 @@ from apps.nucleo import roles
 from apps.nucleo.models import Persona, Usuario
 from apps.postulaciones import servicios
 from apps.postulaciones.estados import maquina_postulacion
-from apps.postulaciones.models import EstadoPostulacion
+from apps.postulaciones.models import EstadoDocumento, EstadoPostulacion
 
 CLAVE_DEMO = "foest-demo-2026"
 
@@ -87,10 +87,20 @@ def _usuario(correo: str, rol: str, clave: str | None = None) -> Usuario:
 class Command(BaseCommand):
     help = "Carga datos ficticios para probar localmente (solo con DEBUG activo)."
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--nueva-version",
+            action="store_true",
+            help="Simula que la estudiante corrige su recibo de matrícula observado",
+        )
+
     @transaction.atomic
     def handle(self, *args, **opciones):
         if not settings.DEBUG:
             raise CommandError("Solo se permite con DEBUG=True (entorno local).")
+        if opciones["nueva_version"]:
+            self._nueva_version()
+            return
         hoy = timezone.localdate()
         periodo = f"{hoy.year}-{1 if hoy.month <= 6 else 2}"
 
@@ -208,3 +218,29 @@ class Command(BaseCommand):
             "Portal:   http://localhost:8000/ingreso/  estudiante@foest.local (código en los logs)"
         )
         self.stdout.write("Administración: cree un superusuario con createsuperuser")
+
+    def _nueva_version(self):
+        persona = Persona.objects.filter(numero_documento="1000000001").first()
+        postulacion = persona and persona.postulaciones.order_by("-creado_en").first()
+        if postulacion is None:
+            raise CommandError("Primero ejecute cargar_datos_demo sin opciones.")
+        documento = postulacion.documentos.get(requisito__tipo_documento__codigo="matricula")
+        if (
+            documento.estado != EstadoDocumento.SUBSANABLE
+            or postulacion.estado != EstadoPostulacion.SUBSANACION
+        ):
+            raise CommandError(
+                "En el gestor marque el recibo de matrícula como Subsanable y pase la "
+                "postulación a Subsanación; luego vuelva a ejecutar este comando."
+            )
+        version = documento.archivo.version + 1 if documento.archivo else 1
+        archivo = SimpleUploadedFile(
+            "matricula-corregida.pdf", _pdf(f"Recibo de matricula corregido - version {version}")
+        )
+        servicios.cargar_archivo(documento, archivo, persona.usuario)
+        self.stdout.write(
+            self.style.SUCCESS(
+                "La estudiante subió una versión nueva. En el gestor aparecerá el aviso "
+                "con el botón Actualizar en menos de 20 segundos."
+            )
+        )
