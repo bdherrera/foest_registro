@@ -31,6 +31,13 @@ class Regimen(ModeloBase):
     vigente_desde = models.CharField(
         max_length=6, help_text="Primer periodo en que aplica a nuevos beneficiarios, ej.: 2026-1"
     )
+    amparado_en_reintegro = models.BooleanField(
+        default=True,
+        help_text=(
+            "Si un beneficiario de este régimen que vuelve tras un receso lo conserva por la "
+            "transición. Si no, el reintegro toma el régimen vigente."
+        ),
+    )
 
     class Meta:
         verbose_name = "régimen"
