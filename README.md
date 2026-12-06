@@ -2,7 +2,7 @@
 
 Plataforma del Fondo para la Educación Superior de Tocancipá. El primer módulo permite que el beneficiario cargue sus documentos y que el personal FOEST los valide. La base de datos es la fuente de verdad, y el Excel de cada periodo se genera como exportación.
 
-Diseño completo: ver [docs/diseno.md](docs/diseno.md).
+Diseño y fases: [docs/diseno.md](docs/diseno.md). Reglas para desarrollar: [docs/reglas-desarrollo.md](docs/reglas-desarrollo.md).
 
 ## Requisitos
 
