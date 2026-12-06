@@ -91,6 +91,10 @@ class Persona(ModeloBase):
     usuario = models.OneToOneField(
         Usuario, null=True, blank=True, on_delete=models.SET_NULL, related_name="persona"
     )
+    autorizacion_datos_version = models.CharField(
+        "versión del texto de tratamiento de datos aceptado", max_length=20, blank=True
+    )
+    autorizacion_datos_fecha = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -158,3 +162,23 @@ class RegistroAuditoria(models.Model):
 
     def delete(self, *args: object, **kwargs: object):  # type: ignore[override]
         raise PermissionError("La auditoría no se borra")
+
+
+class CodigoAcceso(models.Model):
+    """Código de un solo uso enviado al correo. Solo se guarda su huella."""
+
+    id = models.BigAutoField(primary_key=True)
+    correo = models.EmailField(db_index=True)
+    huella = models.CharField(max_length=64)
+    creado_en = models.DateTimeField(auto_now_add=True)
+    expira_en = models.DateTimeField()
+    intentos = models.PositiveSmallIntegerField(default=0)
+    usado_en = models.DateTimeField(null=True, blank=True)
+    anulado = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "código de acceso"
+        verbose_name_plural = "códigos de acceso"
+
+    def __str__(self) -> str:
+        return f"Código para {self.correo} ({self.creado_en:%Y-%m-%d %H:%M})"

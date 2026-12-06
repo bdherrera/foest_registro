@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block titulo %}Ingresar · FOEST{% endblock %}
+{% block contenido %}
+<h1>Ingresar</h1>
+<p>Le enviaremos un código de 6 dígitos a su correo. No necesita contraseña.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Enviar código</button></form>
+{% endblock %}
