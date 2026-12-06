@@ -1,0 +1,210 @@
+"""Carga datos ficticios para probar la plataforma en un entorno local.
+
+Uso: python manage.py cargar_datos_demo
+Nunca se ejecuta con DEBUG apagado. Los valores (SMMLV, tarifas, porcentajes) son de ejemplo.
+"""
+
+import datetime
+from decimal import Decimal
+
+from django.conf import settings
+from django.contrib.auth.models import Group
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+from django.utils import timezone
+
+from apps.catalogos.models import DestinoTransporte, ParametroAnual
+from apps.convocatorias.models import (
+    Convocatoria,
+    EstadoConvocatoria,
+    ModoCalculo,
+    Regimen,
+    ReglaCalculo,
+    Requisito,
+    TipoDocumento,
+    Tramite,
+)
+from apps.nucleo import roles
+from apps.nucleo.models import Persona, Usuario
+from apps.postulaciones import servicios
+from apps.postulaciones.estados import maquina_postulacion
+from apps.postulaciones.models import EstadoPostulacion
+
+CLAVE_DEMO = "foest-demo-2026"
+
+TIPOS = {
+    "formulario": ("Formulario firmado (escaneado)", {}),
+    "foto": ("Foto 3x4", {}),
+    "cedula": ("Documento de identidad", {"es_identidad": True}),
+    "diploma": ("Diploma de bachiller", {"permanente": True}),
+    "icfes": ("Resultado ICFES", {"permanente": True}),
+    "matricula": ("Recibo de matrícula", {}),
+    "pagare": ("Pagaré", {}),
+    "sisben": ("Certificado SISBÉN", {"vigencia_meses": 12}),
+    "cuenta": ("Certificado bancario", {}),
+}
+
+
+def _pdf(texto: str) -> bytes:
+    """PDF mínimo de una página con una línea de texto."""
+    contenido = f"BT /F1 20 Tf 40 120 Td ({texto}) Tj ET".encode("latin-1")
+    objetos = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 420 260]/Contents 4 0 R"
+        b"/Resources<</Font<</F1 5 0 R>>>>>>",
+        b"<</Length " + str(len(contenido)).encode() + b">>stream\n" + contenido + b"\nendstream",
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
+    ]
+    salida = bytearray(b"%PDF-1.4\n")
+    posiciones = []
+    for numero, cuerpo in enumerate(objetos, start=1):
+        posiciones.append(len(salida))
+        salida += f"{numero} 0 obj\n".encode() + cuerpo + b"\nendobj\n"
+    inicio_xref = len(salida)
+    salida += f"xref\n0 {len(objetos) + 1}\n0000000000 65535 f \n".encode()
+    for posicion in posiciones:
+        salida += f"{posicion:010d} 00000 n \n".encode()
+    salida += (
+        f"trailer<</Size {len(objetos) + 1}/Root 1 0 R>>\nstartxref\n{inicio_xref}\n%%EOF".encode()
+    )
+    return bytes(salida)
+
+
+def _usuario(correo: str, rol: str, clave: str | None = None) -> Usuario:
+    usuario, _ = Usuario.objects.get_or_create(email=correo)
+    if clave:
+        usuario.set_password(clave)
+    else:
+        usuario.set_unusable_password()
+    usuario.correo_verificado = True
+    usuario.save()
+    usuario.groups.add(Group.objects.get(name=rol))
+    return usuario
+
+
+class Command(BaseCommand):
+    help = "Carga datos ficticios para probar localmente (solo con DEBUG activo)."
+
+    @transaction.atomic
+    def handle(self, *args, **opciones):
+        if not settings.DEBUG:
+            raise CommandError("Solo se permite con DEBUG=True (entorno local).")
+        hoy = timezone.localdate()
+        periodo = f"{hoy.year}-{1 if hoy.month <= 6 else 2}"
+
+        regimen, _ = Regimen.objects.get_or_create(
+            codigo="023/2025", defaults={"nombre": "Acuerdo 023 de 2025", "vigente_desde": "2026-1"}
+        )
+        convocatoria, _ = Convocatoria.objects.update_or_create(
+            periodo=periodo,
+            defaults={
+                "fecha_apertura": hoy - datetime.timedelta(days=15),
+                "fecha_cierre": hoy + datetime.timedelta(days=30),
+                "estado": EstadoConvocatoria.ABIERTA,
+            },
+        )
+        tipos = {}
+        for codigo, (nombre, extra) in TIPOS.items():
+            tipos[codigo], _ = TipoDocumento.objects.get_or_create(
+                codigo=codigo, defaults={"nombre": nombre, **extra}
+            )
+        for tramite in Tramite.values:
+            for codigo in TIPOS:
+                beneficio = "transporte" if codigo == "cuenta" else ""
+                Requisito.objects.get_or_create(
+                    regimen=regimen,
+                    tramite=tramite,
+                    beneficio=beneficio,
+                    tipo_documento=tipos[codigo],
+                )
+
+        ParametroAnual.objects.get_or_create(
+            anio=int(periodo[:4]), defaults={"smmlv": Decimal("1500000")}
+        )
+        DestinoTransporte.objects.get_or_create(
+            nombre="Bogotá", vigente_desde="2026-1", defaults={"valor_recorrido": Decimal("7000")}
+        )
+        DestinoTransporte.objects.get_or_create(
+            nombre="Zipaquirá",
+            vigente_desde="2026-1",
+            defaults={"valor_recorrido": Decimal("4500")},
+        )
+        reglas = [
+            {"linea": "Línea 1, convenio", "porcentaje_fijo": 100},
+            {
+                "linea": "Línea 2, pacto entre tres",
+                "usa_porcentaje_ies": True,
+                "porcentaje_minimo": 20,
+                "porcentaje_maximo": 30,
+            },
+            {
+                "linea": "Línea 3, pacto entre cuatro",
+                "usa_porcentaje_ies": True,
+                "porcentaje_maximo": 25,
+            },
+            {
+                "linea": "Línea 4, pacto especial",
+                "porcentaje_maximo": 30,
+                "matricula_maxima_smmlv": 6,
+            },
+            {
+                "linea": "Línea 5, pacto diferencial",
+                "porcentaje_fijo": 30,
+                "matricula_maxima_smmlv": 6,
+            },
+        ]
+        for regla in reglas:
+            linea = regla.pop("linea")
+            ReglaCalculo.objects.get_or_create(
+                regimen=regimen,
+                beneficio="matricula",
+                linea=linea,
+                defaults={"modo": ModoCalculo.PORCENTAJE_MATRICULA, **regla},
+            )
+        ReglaCalculo.objects.get_or_create(
+            regimen=regimen,
+            beneficio="transporte",
+            linea="",
+            defaults={"modo": ModoCalculo.RECORRIDOS, "semanas": 16},
+        )
+
+        revisor = _usuario("revisor@foest.local", roles.REVISOR, CLAVE_DEMO)
+        _usuario("coordinador@foest.local", roles.COORDINADOR, CLAVE_DEMO)
+        estudiante = _usuario("estudiante@foest.local", roles.BENEFICIARIO)
+        persona, _ = Persona.objects.get_or_create(
+            tipo_documento="CC",
+            numero_documento="1000000001",
+            defaults={
+                "nombres": "Laura",
+                "apellidos": "Demo Ficticia",
+                "fecha_nacimiento": datetime.date(2004, 5, 10),
+                "fecha_expedicion": datetime.date(2022, 5, 20),
+                "usuario": estudiante,
+            },
+        )
+
+        postulacion = servicios.crear_postulacion(
+            persona, convocatoria, ["matricula", "transporte"]
+        )
+        if postulacion.estado == EstadoPostulacion.BORRADOR:
+            for documento in postulacion.documentos.select_related("requisito__tipo_documento"):
+                nombre = documento.requisito.tipo_documento.nombre
+                texto = nombre.encode("latin-1", "replace").decode("latin-1")
+                archivo = SimpleUploadedFile(
+                    f"{documento.requisito.tipo_documento.codigo}.pdf",
+                    _pdf(f"{texto} - documento de prueba"),
+                )
+                servicios.cargar_archivo(documento, archivo, estudiante)
+            maquina_postulacion.transicionar(postulacion, EstadoPostulacion.PRESENTADA, estudiante)
+            maquina_postulacion.transicionar(postulacion, EstadoPostulacion.EN_REVISION, revisor)
+
+        self.stdout.write(self.style.SUCCESS("Datos de prueba listos."))
+        self.stdout.write(
+            f"Gestor:   http://localhost:8000/gestor/  revisor@foest.local / {CLAVE_DEMO}"
+        )
+        self.stdout.write(
+            "Portal:   http://localhost:8000/ingreso/  estudiante@foest.local (código en los logs)"
+        )
+        self.stdout.write("Administración: cree un superusuario con createsuperuser")
