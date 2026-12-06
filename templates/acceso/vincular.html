@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block titulo %}Sus datos · FOEST{% endblock %}
+{% block contenido %}
+<h1>Confirme su documento</h1>
+<p>Lo hacemos una sola vez para unir su cuenta con su historial en FOEST.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Continuar</button></form>
+{% endblock %}

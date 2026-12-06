@@ -1,0 +1,284 @@
+"""Reglas del beneficiario: trámite y régimen propuestos, checklist y reutilización de archivos."""
+
+from __future__ import annotations
+
+import calendar
+import datetime
+import hashlib
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from django.core.files.uploadedfile import UploadedFile
+from django.db import transaction
+from django.utils import timezone
+
+from apps.convocatorias.models import Convocatoria, Regimen, Requisito, TipoDocumento, Tramite
+from apps.nucleo.estados import TransicionNoPermitida
+from apps.nucleo.models import Persona, Usuario
+
+from .estados import maquina_documento
+from .models import (
+    Archivo,
+    BeneficioSolicitado,
+    DocumentoRequerido,
+    EstadoDocumento,
+    EstadoPostulacion,
+    Postulacion,
+    ResultadoBeneficio,
+)
+
+TAMANO_MAXIMO = 10 * 1024 * 1024  # 10 MB
+FIRMAS = {
+    b"%PDF-": "application/pdf",
+    b"\x89PNG\r\n\x1a\n": "image/png",
+    b"\xff\xd8\xff": "image/jpeg",
+}
+
+
+class ReglaIncumplida(Exception):
+    """La acción no se puede hacer por una regla de negocio. El mensaje es para el usuario."""
+
+
+# --- Periodos y régimen ---------------------------------------------------------------------
+
+
+def periodo_anterior(periodo: str) -> str:
+    anio, semestre = periodo.split("-")
+    return f"{anio}-1" if semestre == "2" else f"{int(anio) - 1}-2"
+
+
+def regimen_vigente(periodo: str) -> Regimen:
+    regimen = Regimen.objects.filter(vigente_desde__lte=periodo).order_by("-vigente_desde").first()
+    if regimen is None:
+        raise ReglaIncumplida(f"No hay un régimen vigente para {periodo}")
+    return regimen
+
+
+@dataclass(frozen=True)
+class Propuesta:
+    tramite: str
+    regimen: Regimen
+    motivo: str
+
+
+def _ultima_con_beneficio(persona: Persona, antes_de: str) -> Postulacion | None:
+    return (
+        persona.postulaciones.filter(
+            convocatoria__periodo__lt=antes_de,
+            estado=EstadoPostulacion.CUMPLE,
+            beneficios__resultado=ResultadoBeneficio.APROBADO,
+        )
+        .select_related("convocatoria", "regimen")
+        .order_by("-convocatoria__periodo")
+        .first()
+    )
+
+
+def proponer_tramite(persona: Persona, convocatoria: Convocatoria) -> Propuesta:
+    """Propone el trámite y el régimen según el historial de beneficios de la persona."""
+    periodo = convocatoria.periodo
+    previa = _ultima_con_beneficio(persona, periodo)
+    if previa is None:
+        regimen = regimen_vigente(periodo)
+        return Propuesta(
+            Tramite.PRIMERA_VEZ, regimen, f"No registra beneficios anteriores a {periodo}."
+        )
+    ultimo = previa.convocatoria.periodo
+    if ultimo == periodo_anterior(periodo):
+        return Propuesta(
+            Tramite.RENOVACION,
+            previa.regimen,
+            f"Tuvo beneficio en {ultimo}; conserva el régimen de su ingreso.",
+        )
+    if previa.regimen.amparado_en_reintegro:
+        regimen = previa.regimen
+        motivo = f"Su último beneficio fue en {ultimo}; conserva el régimen por la transición."
+    else:
+        regimen = regimen_vigente(periodo)
+        motivo = f"Su último beneficio fue en {ultimo}; su régimen anterior ya no aplica."
+    return Propuesta(Tramite.REINTEGRO, regimen, motivo)
+
+
+# --- Postulación y checklist ----------------------------------------------------------------
+
+
+@transaction.atomic
+def crear_postulacion(
+    persona: Persona, convocatoria: Convocatoria, beneficios: Iterable[str]
+) -> Postulacion:
+    if not convocatoria.esta_abierta():
+        raise ReglaIncumplida("La convocatoria no está abierta")
+    existente = Postulacion.objects.filter(persona=persona, convocatoria=convocatoria).first()
+    if existente:
+        return existente
+    beneficios = list(dict.fromkeys(beneficios))
+    if not beneficios:
+        raise ReglaIncumplida("Elija al menos un beneficio")
+    propuesta = proponer_tramite(persona, convocatoria)
+    postulacion = Postulacion.objects.create(
+        persona=persona,
+        convocatoria=convocatoria,
+        tramite=propuesta.tramite,
+        regimen=propuesta.regimen,
+    )
+    BeneficioSolicitado.objects.bulk_create(
+        BeneficioSolicitado(postulacion=postulacion, tipo=tipo) for tipo in beneficios
+    )
+    generar_checklist(postulacion)
+    return postulacion
+
+
+@transaction.atomic
+def cambiar_beneficios(postulacion: Postulacion, beneficios: Iterable[str]) -> None:
+    _exigir_borrador(postulacion)
+    beneficios = set(beneficios)
+    if not beneficios:
+        raise ReglaIncumplida("Elija al menos un beneficio")
+    postulacion.beneficios.exclude(tipo__in=beneficios).delete()
+    actuales = set(postulacion.beneficios.values_list("tipo", flat=True))
+    BeneficioSolicitado.objects.bulk_create(
+        BeneficioSolicitado(postulacion=postulacion, tipo=tipo) for tipo in beneficios - actuales
+    )
+    generar_checklist(postulacion)
+
+
+def _exigir_borrador(postulacion: Postulacion) -> None:
+    if postulacion.estado != EstadoPostulacion.BORRADOR:
+        raise ReglaIncumplida("La postulación ya fue enviada y no se puede modificar")
+
+
+def requisitos_aplicables(postulacion: Postulacion):
+    beneficios = list(postulacion.beneficios.values_list("tipo", flat=True))
+    return Requisito.objects.filter(
+        regimen=postulacion.regimen, tramite=postulacion.tramite
+    ).filter(beneficio__in=["", *beneficios])
+
+
+@transaction.atomic
+def generar_checklist(postulacion: Postulacion) -> list[DocumentoRequerido]:
+    """Crea o recalcula la checklist. Lo ya cargado se conserva; lo que sobra se quita.
+
+    Los archivos nunca se borran: siguen en el expediente de la persona.
+    """
+    _exigir_borrador(postulacion)
+    requisitos = list(requisitos_aplicables(postulacion).select_related("tipo_documento"))
+    postulacion.documentos.exclude(requisito__in=requisitos).delete()
+    existentes = set(postulacion.documentos.values_list("requisito_id", flat=True))
+    referencia = timezone.localdate()
+    nuevos = []
+    for requisito in requisitos:
+        if requisito.pk in existentes:
+            continue
+        archivo = archivo_reutilizable(
+            postulacion.persona, requisito.tipo_documento, referencia, excluir=postulacion
+        )
+        nuevos.append(
+            DocumentoRequerido(
+                postulacion=postulacion,
+                requisito=requisito,
+                archivo=archivo,
+                estado=EstadoDocumento.REUTILIZADO if archivo else EstadoDocumento.PENDIENTE,
+            )
+        )
+    DocumentoRequerido.objects.bulk_create(nuevos)
+    return list(postulacion.documentos.select_related("requisito__tipo_documento"))
+
+
+def _sumar_meses(fecha: datetime.date, meses: int) -> datetime.date:
+    mes = fecha.month - 1 + meses
+    anio, mes = fecha.year + mes // 12, mes % 12 + 1
+    return datetime.date(anio, mes, min(fecha.day, calendar.monthrange(anio, mes)[1]))
+
+
+def archivo_reutilizable(
+    persona: Persona,
+    tipo: TipoDocumento,
+    referencia: datetime.date,
+    excluir: Postulacion | None = None,
+) -> Archivo | None:
+    """Último archivo aprobado de la persona que se puede volver a usar.
+
+    Se reutilizan los permanentes y el documento de identidad. Los que tienen vigencia, solo
+    si siguen vigentes en la fecha de referencia (contada desde que se cargó el archivo). Los
+    documentos del periodo nunca se reutilizan.
+    """
+    if not (tipo.permanente or tipo.es_identidad or tipo.vigencia_meses):
+        return None
+    aprobados = DocumentoRequerido.objects.filter(
+        postulacion__persona=persona,
+        requisito__tipo_documento=tipo,
+        estado=EstadoDocumento.CUMPLE,
+        archivo__isnull=False,
+    )
+    if excluir is not None:
+        aprobados = aprobados.exclude(postulacion=excluir)
+    ultimo = aprobados.select_related("archivo").order_by("-archivo__creado_en").first()
+    if ultimo is None:
+        return None
+    archivo = ultimo.archivo
+    if tipo.vigencia_meses and not (tipo.permanente or tipo.es_identidad):
+        vence = _sumar_meses(timezone.localdate(archivo.creado_en), tipo.vigencia_meses)
+        if vence < referencia:
+            return None
+    return archivo
+
+
+# --- Archivos -------------------------------------------------------------------------------
+
+
+def _tipo_real(contenido: bytes) -> str | None:
+    for firma, mime in FIRMAS.items():
+        if contenido.startswith(firma):
+            return mime
+    return None
+
+
+@transaction.atomic
+def cargar_archivo(
+    documento: DocumentoRequerido, subido: UploadedFile, usuario: Usuario
+) -> DocumentoRequerido:
+    """Guarda una versión nueva del soporte y pasa el documento a revisión.
+
+    La entrega 6 agrega antivirus y conversión de imágenes a PDF.
+    """
+    if documento.postulacion.persona.usuario_id != usuario.pk:
+        raise TransicionNoPermitida("No puede cargar documentos de otra persona")
+    if subido.size > TAMANO_MAXIMO:
+        raise ReglaIncumplida("El archivo supera 10 MB")
+    cabecera = subido.read(16)
+    subido.seek(0)
+    mime = _tipo_real(cabecera)
+    if mime is None:
+        raise ReglaIncumplida("Solo se aceptan archivos PDF, JPG o PNG")
+    huella = hashlib.sha256()
+    for bloque in subido.chunks():
+        huella.update(bloque)
+    subido.seek(0)
+
+    tipo = documento.requisito.tipo_documento
+    persona = documento.postulacion.persona
+    version = Archivo.objects.filter(persona=persona, tipo_documento=tipo).count() + 1
+    archivo = Archivo(
+        persona=persona,
+        tipo_documento=tipo,
+        nombre_original=subido.name[:255],
+        tipo_mime=mime,
+        tamano=subido.size,
+        sha256=huella.hexdigest(),
+        version=version,
+        subido_por=usuario,
+    )
+    archivo.archivo.save(subido.name, subido, save=False)
+    archivo.save()
+
+    estado = documento.estado
+    if estado == EstadoDocumento.EN_REVISION:
+        # Reemplazo antes de enviar: no cambia el estado.
+        _exigir_borrador(documento.postulacion)
+        DocumentoRequerido.objects.filter(pk=documento.pk).update(archivo=archivo)
+        documento.refresh_from_db()
+        return documento
+    if estado not in (EstadoDocumento.PENDIENTE, EstadoDocumento.SUBSANABLE):
+        raise ReglaIncumplida("Este documento no admite un archivo nuevo en su estado actual")
+    DocumentoRequerido.objects.filter(pk=documento.pk).update(archivo=archivo)
+    return maquina_documento.transicionar(documento, EstadoDocumento.EN_REVISION, usuario)

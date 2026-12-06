@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titulo %}Inicio · FOEST{% endblock %}
+{% block contenido %}
+<h1>Hola, {{ request.persona.nombres }}</h1>
+<h2>Mis postulaciones</h2>
+<ul>
+  {% for p in postulaciones %}
+    <li>{{ p.convocatoria.periodo }} · {{ p.get_tramite_display }} · {{ p.get_estado_display }}</li>
+  {% empty %}
+    <li>Aún no tiene postulaciones.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

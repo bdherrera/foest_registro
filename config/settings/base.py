@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "apps.convocatorias",
     "apps.postulaciones",
     "apps.reportes",
+    "apps.catalogos",
 ]
 
 MIDDLEWARE = [
@@ -114,3 +115,15 @@ CSRF_COOKIE_HTTPONLY = True
 X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
+
+# Caché (contadores de límite de intentos del ingreso por código)
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": env("REDIS_URL", default="redis://localhost:6379/1"),
+    }
+}
+
+# Ingreso del beneficiario
+LOGIN_URL = "acceso:ingreso"
+SESSION_SAVE_EVERY_REQUEST = True  # la inactividad se cuenta desde la última petición

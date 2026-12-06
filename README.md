@@ -2,7 +2,7 @@
 
 Plataforma del Fondo para la Educación Superior de Tocancipá. El primer módulo permite que el beneficiario cargue sus documentos y que el personal FOEST los valide. La base de datos es la fuente de verdad, y el Excel de cada periodo se genera como exportación.
 
-Diseño completo: ver [docs/diseno.md](docs/diseno.md).
+Diseño y fases: [docs/diseno.md](docs/diseno.md). Reglas para desarrollar: [docs/reglas-desarrollo.md](docs/reglas-desarrollo.md).
 
 ## Requisitos
 
@@ -41,7 +41,8 @@ Sin `DATABASE_URL`, las pruebas usan SQLite en memoria. En la integración conti
 | Carpeta | Contenido |
 | --- | --- |
 | `config/` | Configuración de Django por entorno (`dev`, `test`, `prod`) y Celery |
-| `apps/nucleo/` | Usuarios, roles y, en próximas fases, gestor documental, motor de estados y auditoría |
+| `apps/nucleo/` | Usuarios, personas, ingreso por código, motor de estados y auditoría |
+| `apps/catalogos/` | Instituciones y programas |
 | `apps/convocatorias/` | Convocatorias, cortes, regímenes y matriz de requisitos (fase 1) |
 | `apps/postulaciones/` | Solicitudes, cargue y validación de documentos (fases 1, 3 y 4) |
 | `apps/reportes/` | Importación y exportación de las bases Excel (fase 2) |
