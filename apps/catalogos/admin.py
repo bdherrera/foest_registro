@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Institucion, Programa
+from .models import DestinoTransporte, Institucion, ParametroAnual, Programa
 
 
 @admin.register(Institucion)
@@ -14,3 +14,13 @@ class ProgramaAdmin(admin.ModelAdmin):
     list_filter = ("nivel",)
     search_fields = ("nombre", "snies")
     autocomplete_fields = ("institucion",)
+
+
+@admin.register(DestinoTransporte)
+class DestinoTransporteAdmin(admin.ModelAdmin):
+    list_display = ("nombre", "valor_recorrido", "vigente_desde")
+
+
+@admin.register(ParametroAnual)
+class ParametroAnualAdmin(admin.ModelAdmin):
+    list_display = ("anio", "smmlv")

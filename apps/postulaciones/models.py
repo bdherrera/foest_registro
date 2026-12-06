@@ -12,11 +12,12 @@ from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
-from apps.catalogos.models import Programa
+from apps.catalogos.models import DestinoTransporte, Programa
 from apps.convocatorias.models import (
     Convocatoria,
     Corte,
     Regimen,
+    ReglaCalculo,
     Requisito,
     TipoBeneficio,
     TipoDocumento,
@@ -140,6 +141,23 @@ class BeneficioSolicitado(ModeloBase):
     porcentaje = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     valor_base = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     valor_aprobado = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    # Datos para el cálculo, tomados de los soportes validados.
+    regla = models.ForeignKey(ReglaCalculo, null=True, blank=True, on_delete=models.PROTECT)
+    valor_matricula = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    porcentaje_ies = models.DecimalField(
+        "porcentaje de descuento de la institución",
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    destino = models.ForeignKey(DestinoTransporte, null=True, blank=True, on_delete=models.PROTECT)
+    dias_semana = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Resultado del cálculo: no se edita a mano.
+    valor_calculado = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True, editable=False
+    )
+    detalle_calculo = models.JSONField(default=dict, blank=True, editable=False)
     resultado = models.CharField(
         max_length=12,
         choices=ResultadoBeneficio.choices,

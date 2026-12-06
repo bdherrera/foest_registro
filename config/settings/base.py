@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     "apps.postulaciones",
     "apps.reportes",
     "apps.catalogos",
+    "apps.gestor",
 ]
 
 MIDDLEWARE = [

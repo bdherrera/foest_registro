@@ -8,4 +8,5 @@ urlpatterns = [
     path("salud/", salud, name="salud"),
     path("ingreso/", include("apps.nucleo.urls_acceso")),
     path("portal/", include("apps.postulaciones.urls_portal")),
+    path("gestor/", include("apps.gestor.urls")),
 ]

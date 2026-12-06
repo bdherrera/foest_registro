@@ -147,3 +147,59 @@ class Requisito(ModeloBase):
 
     def __str__(self) -> str:
         return f"{self.regimen} · {self.get_tramite_display()} · {self.tipo_documento}"
+
+
+class ModoCalculo(models.TextChoices):
+    PORCENTAJE_MATRICULA = "porcentaje_matricula", "Porcentaje del valor de la matrícula"
+    RECORRIDOS = "recorridos", "Días por semana × valor del recorrido × semanas"
+    SMDLV_MENSUAL = "smdlv_mensual", "SMDLV al mes × meses"
+    SMMLV_FIJO = "smmlv_fijo", "Valor fijo en SMMLV"
+
+
+class ReglaCalculo(ModeloBase):
+    """Cómo se calcula un beneficio en un régimen (y, si aplica, en una línea estratégica).
+
+    Los valores salen de la matriz de requisitos y se ajustan desde el administrador.
+    """
+
+    regimen = models.ForeignKey(Regimen, on_delete=models.PROTECT, related_name="reglas_calculo")
+    beneficio = models.CharField(max_length=15, choices=TipoBeneficio.choices)
+    linea = models.CharField(
+        max_length=60, blank=True, help_text="Línea estratégica o incentivo, ej.: Línea 2"
+    )
+    modo = models.CharField(max_length=25, choices=ModoCalculo.choices)
+    porcentaje_fijo = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    usa_porcentaje_ies = models.BooleanField(
+        default=False, help_text="El porcentaje es el mismo descuento que da la institución"
+    )
+    porcentaje_minimo = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    porcentaje_maximo = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    tope_smmlv = models.DecimalField(
+        max_digits=6, decimal_places=2, null=True, blank=True, help_text="Valor máximo en SMMLV"
+    )
+    matricula_maxima_smmlv = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Solo aplica si la matrícula no supera este valor en SMMLV",
+    )
+    smdlv_por_mes = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    meses = models.PositiveSmallIntegerField(null=True, blank=True)
+    smmlv_fijo = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    semanas = models.PositiveSmallIntegerField(
+        null=True, blank=True, help_text="Semanas del semestre para transporte por recorridos"
+    )
+
+    class Meta:
+        verbose_name = "regla de cálculo"
+        verbose_name_plural = "reglas de cálculo"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["regimen", "beneficio", "linea"], name="regla_calculo_unica"
+            )
+        ]
+
+    def __str__(self) -> str:
+        linea = f" · {self.linea}" if self.linea else ""
+        return f"{self.regimen} · {self.get_beneficio_display()}{linea}"

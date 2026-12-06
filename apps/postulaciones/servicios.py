@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from apps.convocatorias.models import Convocatoria, Regimen, Requisito, TipoDocumento, Tramite
 from apps.nucleo.estados import TransicionNoPermitida
-from apps.nucleo.models import Persona, Usuario
+from apps.nucleo.models import Persona, RegistroAuditoria, Usuario
 
 from .estados import maquina_documento
 from .models import (
@@ -25,6 +25,7 @@ from .models import (
     EstadoPostulacion,
     Postulacion,
     ResultadoBeneficio,
+    RevisionDocumento,
 )
 
 TAMANO_MAXIMO = 10 * 1024 * 1024  # 10 MB
@@ -282,3 +283,72 @@ def cargar_archivo(
         raise ReglaIncumplida("Este documento no admite un archivo nuevo en su estado actual")
     DocumentoRequerido.objects.filter(pk=documento.pk).update(archivo=archivo)
     return maquina_documento.transicionar(documento, EstadoDocumento.EN_REVISION, usuario)
+
+
+# --- Revisión del gestor ----------------------------------------------------------------------
+
+
+def sumar_dias_habiles(fecha: datetime.date, dias: int) -> datetime.date:
+    """Suma días de lunes a viernes. Los festivos se agregan cuando exista el calendario."""
+    while dias > 0:
+        fecha += datetime.timedelta(days=1)
+        if fecha.weekday() < 5:
+            dias -= 1
+    return fecha
+
+
+@transaction.atomic
+def revisar_documento(
+    documento: DocumentoRequerido, estado: str, revisor: Usuario, comentario: str = ""
+) -> DocumentoRequerido:
+    """Registra la revisión de un documento y cambia su estado por el motor de estados."""
+    if estado == EstadoDocumento.SUBSANABLE and not comentario.strip():
+        raise ReglaIncumplida("Escriba qué debe corregir el estudiante")
+    documento = maquina_documento.transicionar(documento, estado, revisor, comentario=comentario)
+    if estado == EstadoDocumento.SUBSANABLE:
+        dias = documento.postulacion.convocatoria.dias_subsanacion
+        documento.observacion = comentario.strip()
+        documento.fecha_limite_correccion = sumar_dias_habiles(timezone.localdate(), dias)
+        documento.save(update_fields=["observacion", "fecha_limite_correccion", "actualizado_en"])
+    elif estado == EstadoDocumento.NO_CUMPLE:
+        documento.observacion = comentario.strip()
+        documento.save(update_fields=["observacion", "actualizado_en"])
+    RevisionDocumento.objects.create(
+        documento=documento,
+        archivo=documento.archivo,
+        revisor=revisor,
+        estado=estado,
+        comentario=comentario.strip(),
+    )
+    return documento
+
+
+@transaction.atomic
+def registrar_radicado(
+    postulacion: Postulacion,
+    numero: str,
+    fecha: datetime.date,
+    usuario: Usuario,
+    numero_carpeta: str = "",
+) -> Postulacion:
+    """Registra el número del sticker de la Alcaldía. El proceso de radicación es externo."""
+    if not usuario.es_personal_foest:
+        raise TransicionNoPermitida("Solo el personal FOEST registra el radicado")
+    if not numero.strip():
+        raise ReglaIncumplida("Escriba el número de radicado")
+    Postulacion.objects.filter(pk=postulacion.pk).update(
+        numero_radicado=numero.strip(),
+        fecha_radicado=fecha,
+        numero_carpeta=numero_carpeta.strip(),
+        recibido_por=usuario,
+    )
+    RegistroAuditoria.objects.create(
+        usuario=usuario,
+        accion="postulacion.radicado",
+        objeto_tipo="postulaciones.Postulacion",
+        objeto_id=str(postulacion.pk),
+        antes={"numero_radicado": postulacion.numero_radicado},
+        despues={"numero_radicado": numero.strip(), "fecha_radicado": fecha.isoformat()},
+    )
+    postulacion.refresh_from_db()
+    return postulacion

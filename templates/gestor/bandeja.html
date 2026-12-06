@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block titulo %}Bandeja · Gestor FOEST{% endblock %}
+{% block contenido %}
+<h1>Postulaciones por revisar</h1>
+<form method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Documento, apellido o radicado">
+  <select name="estado">
+    <option value="">Pendientes de gestión</option>
+    {% for valor, texto in estados %}<option value="{{ valor }}"{% if valor == estado %} selected{% endif %}>{{ texto }}</option>{% endfor %}
+  </select>
+  <button type="submit">Filtrar</button>
+</form>
+<table>
+  <thead><tr><th>Persona</th><th>Documento</th><th>Periodo</th><th>Trámite</th><th>Estado</th><th>Por revisar</th><th>Radicado</th></tr></thead>
+  <tbody>
+  {% for p in postulaciones %}
+    <tr>
+      <td><a href="{% url 'gestor:postulacion' p.pk %}">{{ p.persona }}</a></td>
+      <td>{{ p.persona.tipo_documento }} {{ p.persona.numero_documento }}</td>
+      <td>{{ p.convocatoria.periodo }}</td>
+      <td>{{ p.get_tramite_display }}</td>
+      <td>{{ p.get_estado_display }}</td>
+      <td>{{ p.por_revisar }}</td>
+      <td>{{ p.numero_radicado|default:"—" }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="7">No hay postulaciones con ese filtro.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
