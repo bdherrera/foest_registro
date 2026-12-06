@@ -31,8 +31,10 @@
     <h2>Estado de la postulación</h2>
     {% if destinos %}
       <form method="post" action="{% url 'gestor:cambiar_estado' postulacion.pk %}">{% csrf_token %}
-        <select name="destino">{% for valor, texto in destinos %}<option value="{{ valor }}">{{ texto }}</option>{% endfor %}</select>
-        <input type="text" name="comentario" placeholder="Comentario (opcional)">
+        <label for="destino">Nuevo estado</label>
+        <select id="destino" name="destino">{% for valor, texto in destinos %}<option value="{{ valor }}">{{ texto }}</option>{% endfor %}</select>
+        <label for="comentario-estado">Comentario (opcional)</label>
+        <input type="text" id="comentario-estado" name="comentario">
         <button type="submit">Cambiar estado</button>
       </form>
     {% else %}<p>No hay cambios de estado disponibles para su rol.</p>{% endif %}

@@ -3,8 +3,10 @@
 {% block contenido %}
 <h1>Postulaciones por revisar</h1>
 <form method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="Documento, apellido o radicado">
-  <select name="estado">
+  <label for="buscar">Buscar</label>
+  <input type="search" id="buscar" name="q" value="{{ q }}" placeholder="Documento, apellido o radicado">
+  <label for="filtro-estado">Estado</label>
+  <select id="filtro-estado" name="estado">
     <option value="">Pendientes de gestión</option>
     {% for valor, texto in estados %}<option value="{{ valor }}"{% if valor == estado %} selected{% endif %}>{{ texto }}</option>{% endfor %}
   </select>
