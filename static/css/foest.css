@@ -351,3 +351,44 @@ tbody tr:hover { background: #fff8d1; }
   font: inherit; font-weight: 700; color: var(--azul); background: var(--fondo-suave);
   border: 2px solid var(--borde); border-radius: 999px; padding: 4px 12px; margin-right: 8px; cursor: pointer;
 }
+
+/* Teléfono: encabezado, tablas como tarjetas y cargue en columna */
+@media (max-width: 640px) {
+  body { background-attachment: scroll; }
+  body::before { width: 90px; height: 90px; }
+  body::after { width: 110px; height: 110px; }
+  .encabezado { flex-wrap: wrap; padding-top: 12px; padding-bottom: 6px; gap: 10px; }
+  .marca-foest { font-size: 1.6rem; }
+  .navegacion { margin-right: 0; gap: 8px; margin-left: auto; }
+  .boton-nav, .navegacion .boton-claro { padding: 6px 14px; font-size: .85rem; }
+  .contenido { padding-top: 8px; }
+  .titulo-franja { font-size: 1.15rem; padding: 6px 16px; max-width: 100%; }
+  .titulo-grande { font-size: 1.7rem; }
+  .tarjeta { padding: 18px 14px; }
+
+  .tabla-tarjetas thead { display: none; }
+  .tabla-tarjetas, .tabla-tarjetas tbody, .tabla-tarjetas tr, .tabla-tarjetas td { display: block; width: 100%; }
+  .tabla-tarjetas tr { border: 2px solid var(--borde); border-radius: 10px; padding: 6px 12px; background: var(--blanco); }
+  .tabla-tarjetas tr + tr { margin-top: 10px; }
+  .tabla-tarjetas tbody tr:nth-child(even) { background: var(--blanco); }
+  .tabla-tarjetas td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--fondo-suave); text-align: right; }
+  .tabla-tarjetas td:last-child { border-bottom: 0; }
+  .tabla-tarjetas td[data-label]::before { content: attr(data-label); font-weight: 700; color: var(--gris); font-size: .82rem; text-align: left; }
+  .tabla-tarjetas td.celda-accion { justify-content: stretch; padding-top: 10px; }
+  .tabla-tarjetas td.celda-accion .boton { width: 100%; text-align: center; }
+  .tabla-tarjetas td[colspan] { text-align: left; }
+
+  .filtros button { width: 100%; }
+
+  .documento { padding: 12px; }
+  .documento-cargue { flex: 1 1 100%; flex-direction: column; align-items: stretch; }
+  .documento-cargue input[type="file"] { max-width: 100%; width: 100%; }
+  .documento-cargue button { width: 100%; padding: 10px; }
+  .boton-grande { font-size: 1.15rem; padding: 12px 24px; width: 100%; }
+  .opcion { margin: 6px 18px 6px 0; }
+
+  .cabecera-postulacion h1 { font-size: 1.05rem; }
+  .gestor > section { padding: 16px 14px; }
+  .visor iframe, .visor img { height: 60vh; }
+  .aviso { flex-direction: column; align-items: stretch; }
+}
