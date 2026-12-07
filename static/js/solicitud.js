@@ -123,7 +123,7 @@
       conEspera(buscarProgramas)();
     });
     entradaProg.addEventListener("focus", () => {
-      if (institucion && !campo("programa").value) buscarProgramas();
+      if (institucion && !campo("programa").value) void buscarProgramas();
     });
     document.addEventListener("click", (evento) => {
       if (!evento.target.closest(".buscador")) listaIes.hidden = listaProg.hidden = true;

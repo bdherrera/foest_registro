@@ -1,6 +1,6 @@
 <div class="campo{% if c.errors %} campo-error{% endif %}{% if ancho %} campo-ancho{% endif %}"{% if id %} id="{{ id }}"{% endif %}>
   {% if c.field.widget.input_type == "checkbox" and not c.field.choices %}
-    <label class="casilla">{{ c }} <span>{{ c.label }}</span></label>
+    <label class="casilla" for="{{ c.id_for_label }}">{{ c }} <span>{{ c.label }}</span></label>
   {% else %}
     <label for="{{ c.id_for_label }}">{{ c.label }}</label>
     {{ c }}
