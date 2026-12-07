@@ -62,6 +62,15 @@ class CalculoForm(forms.ModelForm):
         if beneficio.tipo != "transporte":
             del self.fields["destino"]
             del self.fields["dias_semana"]
+        else:
+            formulario = getattr(beneficio.postulacion, "formulario", None)
+            ciudad = formulario.ciudad_destino if formulario else None
+            if ciudad:
+                self.fields["destino"].label = "Tarifa de transporte"
+                self.fields["destino"].help_text = (
+                    f"Ciudad declarada por el estudiante: {ciudad}. Si no hay tarifa para ella, "
+                    "créela en Administración › Destinos de transporte."
+                )
 
 
 def _entre(minimo: int, maximo: int):

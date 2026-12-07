@@ -461,7 +461,10 @@ def _seccion_solicitud(postulacion, f, a, tipos, modalidad) -> list:
         ),
         _celdas(
             [
-                ("Destino (ciudad o municipio)", _v(f.destino.nombre if f.destino_id else "")),
+                (
+                    "Destino (ciudad o municipio)",
+                    _v(str(f.ciudad_destino) if f.ciudad_destino_id else ""),
+                ),
                 (
                     "Giro de recursos: el número de celular donde tengo activa mi cuenta de "
                     "Nequi es",

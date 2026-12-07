@@ -10,8 +10,10 @@ from decimal import Decimal
 
 from django.db import transaction
 
+from apps.catalogos.models import DestinoTransporte, Municipio
 from apps.convocatorias.models import TipoBeneficio, Tramite
 
+from .importador import normalizar
 from .models import (
     DECLARACIONES,
     INCENTIVOS_ESPECIALES,
@@ -118,6 +120,34 @@ def guardar_beneficios(postulacion: Postulacion, modalidad: str, otros: list[str
     generar_checklist(postulacion)
 
 
+def destinos_vigentes(periodo: str):
+    """La tarifa más reciente de cada destino, vigente para el periodo."""
+    vistos, ids = set(), []
+    for d in DestinoTransporte.objects.filter(vigente_desde__lte=periodo).order_by(
+        "nombre", "-vigente_desde"
+    ):
+        if d.nombre not in vistos:
+            vistos.add(d.nombre)
+            ids.append(d.pk)
+    return DestinoTransporte.objects.filter(pk__in=ids).order_by("nombre")
+
+
+def tarifa_para(municipio: Municipio | None, periodo: str) -> DestinoTransporte | None:
+    """Tarifa de transporte del municipio, si FOEST la tiene registrada para el periodo."""
+    if municipio is None:
+        return None
+    # "Bogotá, D.C." también coincide con una tarifa llamada "Bogotá".
+    buscados = {
+        normalizar(municipio.nombre),
+        normalizar(str(municipio)),
+        normalizar(municipio.nombre.split(",")[0]),
+    }
+    for tarifa in destinos_vigentes(periodo):
+        if normalizar(tarifa.nombre) in buscados:
+            return tarifa
+    return None
+
+
 def sincronizar_calculo(postulacion: Postulacion) -> None:
     """Pasa al beneficio los datos declarados que usa el cálculo (matrícula, días, destino)."""
     formulario = FormularioSolicitud.objects.filter(postulacion=postulacion).first()
@@ -126,8 +156,12 @@ def sincronizar_calculo(postulacion: Postulacion) -> None:
     postulacion.beneficios.filter(
         tipo__in=(TipoBeneficio.MATRICULA, TipoBeneficio.INCENTIVO)
     ).update(valor_matricula=formulario.valor_matricula)
+    tarifa = tarifa_para(formulario.ciudad_destino, postulacion.convocatoria.periodo)
+    if formulario.destino_id != (tarifa.pk if tarifa else None):
+        formulario.destino = tarifa
+        formulario.save(update_fields=["destino"])
     postulacion.beneficios.filter(tipo=TipoBeneficio.TRANSPORTE).update(
-        destino=formulario.destino, dias_semana=len(formulario.dias_clase) or None
+        destino=tarifa, dias_semana=len(formulario.dias_clase) or None
     )
 
 
@@ -197,7 +231,7 @@ def faltantes(postulacion: Postulacion) -> list[str]:
     if tipos & {TipoBeneficio.MATRICULA, TipoBeneficio.INCENTIVO}:
         exigir(formulario, ["valor_matricula"])
     if TipoBeneficio.TRANSPORTE in tipos:
-        exigir(formulario, ["dias_clase", "destino"])
+        exigir(formulario, ["dias_clase", "ciudad_destino"])
     if tipos & set(CON_GIRO):
         exigir(formulario, ["nequi"])
     if len([d for d in formulario.declaraciones if d]) < len(DECLARACIONES):

@@ -7,9 +7,10 @@ import re
 
 from django import forms
 
-from apps.catalogos.models import DestinoTransporte, NivelFormacion, Programa
+from apps.catalogos.models import Municipio, NivelFormacion, Programa
 
 from .formulario import OTROS_SUBSIDIOS
+from .importador import normalizar
 from .models import (
     DECLARACIONES,
     DIAS_SEMANA,
@@ -41,18 +42,6 @@ def _telefono(valor: str) -> str:
     return digitos
 
 
-def destinos_vigentes(periodo: str):
-    """El valor más reciente de cada destino, vigente para el periodo."""
-    vistos, ids = set(), []
-    for d in DestinoTransporte.objects.filter(vigente_desde__lte=periodo).order_by(
-        "nombre", "-vigente_desde"
-    ):
-        if d.nombre not in vistos:
-            vistos.add(d.nombre)
-            ids.append(d.pk)
-    return DestinoTransporte.objects.filter(pk__in=ids).order_by("nombre")
-
-
 class SolicitudForm(forms.ModelForm):
     trabaja = forms.TypedChoiceField(
         label="¿Trabaja actualmente?",
@@ -80,12 +69,20 @@ class SolicitudForm(forms.ModelForm):
         required=False,
     )
 
+    municipio_destino = forms.CharField(
+        label="Destino (ciudad o municipio)",
+        required=False,
+        help_text="Cualquier municipio de Colombia. Escriba y elija de la lista.",
+        widget=forms.TextInput(attrs={"list": "municipios", "autocomplete": "off"}),
+    )
+
     class Meta:
         model = FormularioSolicitud
         fields = [
             c.name
             for c in FormularioSolicitud._meta.fields
-            if c.editable and c.name not in ("id", "postulacion", "declaraciones")
+            if c.editable
+            and c.name not in ("id", "postulacion", "declaraciones", "destino", "ciudad_destino")
         ]
         widgets = {
             "sisben_fecha_encuesta": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
@@ -103,7 +100,9 @@ class SolicitudForm(forms.ModelForm):
             campo.required = False
         if self.instance.pk:
             self.initial["trabaja"] = {True: "si", False: "no"}.get(self.instance.trabaja, "")
-        self.fields["destino"].queryset = destinos_vigentes(periodo)
+        self.municipios = list(Municipio.objects.all())
+        if self.instance.ciudad_destino_id:
+            self.initial["municipio_destino"] = str(self.instance.ciudad_destino)
         self.fields["autoriza_datos_sensibles"].label = (
             "Autorizo de manera expresa el tratamiento de este dato sensible para fines "
             "estadísticos y de enfoque diferencial del FOEST (Ley 1581 de 2012, art. 6). "
@@ -115,6 +114,22 @@ class SolicitudForm(forms.ModelForm):
 
     def clean_emergencia_telefono(self):
         return _telefono(self.cleaned_data["emergencia_telefono"])
+
+    def clean_municipio_destino(self):
+        texto = normalizar(self.cleaned_data["municipio_destino"])
+        if not texto:
+            self.instance.ciudad_destino = None
+            return ""
+        exactos = [m for m in self.municipios if normalizar(str(m)) == texto]
+        por_nombre = [m for m in self.municipios if normalizar(m.nombre) == texto]
+        candidatos = exactos or por_nombre
+        if len(candidatos) != 1:
+            raise forms.ValidationError(
+                "Elija el municipio de la lista (si hay varios con el mismo nombre, "
+                "el que tenga su departamento)."
+            )
+        self.instance.ciudad_destino = candidatos[0]
+        return str(candidatos[0])
 
     def clean_nequi(self):
         return _telefono(self.cleaned_data["nequi"])

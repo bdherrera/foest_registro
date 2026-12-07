@@ -90,3 +90,21 @@ class ParametroAnual(ModeloBase):
     @property
     def smdlv(self):
         return self.smmlv / 30
+
+
+class Municipio(ModeloBase):
+    """Municipios de Colombia (destino de transporte, residencia, etc.)."""
+
+    nombre = models.CharField(max_length=100)
+    departamento = models.CharField(max_length=100)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["nombre", "departamento"], name="municipio_unico")
+        ]
+        ordering = ["nombre", "departamento"]
+
+    def __str__(self) -> str:
+        if self.nombre == self.departamento:
+            return self.nombre
+        return f"{self.nombre} - {self.departamento}"

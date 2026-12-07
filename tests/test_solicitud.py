@@ -121,7 +121,7 @@ def test_transporte_exige_dias_destino_y_nequi(client, borrador):
             **{
                 "ben-otros": ["transporte"],
                 "dias_clase": ["lunes", "miercoles"],
-                "destino": str(destino.pk),
+                "municipio_destino": "Zipaquirá - Cundinamarca",
                 "nequi": "3001112233",
             }
         ),
@@ -371,3 +371,31 @@ def test_programa_escrito_a_mano_no_se_acepta(client, borrador):
     assert respuesta.status_code == 200
     assert "Elija el programa de la lista del SNIES." in respuesta.content.decode()
     assert not DatosAcademicos.objects.filter(postulacion=borrador).exists()
+
+
+def test_destino_puede_ser_cualquier_municipio(client, borrador):
+    """Sin tarifa registrada se acepta el municipio; la tarifa la asigna el gestor."""
+    datos = {"ben-otros": ["transporte"], "dias_clase": ["lunes"], "nequi": "3001112233"}
+    client.post(_url(borrador), _datos_post(**datos, municipio_destino="leticia"))
+    f = FormularioSolicitud.objects.get(postulacion=borrador)
+    assert str(f.ciudad_destino) == "Leticia - Amazonas"
+    assert f.destino is None
+    assert formulario.faltantes(borrador) == []
+    assert borrador.beneficios.get(tipo="transporte").destino is None
+
+
+def test_municipio_inexistente_o_ambiguo(client, borrador):
+    for texto in ("Ciudad Inventada", "Albania"):  # Albania existe en 3 departamentos
+        respuesta = client.post(
+            _url(borrador), _datos_post(**{"ben-otros": ["transporte"], "municipio_destino": texto})
+        )
+        assert "Elija el municipio de la lista" in respuesta.content.decode()
+
+
+def test_bogota_toma_la_tarifa_de_bogota(client, borrador):
+    tarifa = DestinoTransporte.objects.create(
+        nombre="Bogotá", valor_recorrido=6000, vigente_desde="2026-1"
+    )
+    datos = {"ben-otros": ["transporte"], "dias_clase": ["lunes"], "nequi": "3001112233"}
+    client.post(_url(borrador), _datos_post(**datos, municipio_destino="Bogotá, D.C."))
+    assert borrador.beneficios.get(tipo="transporte").destino == tarifa
