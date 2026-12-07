@@ -1,10 +1,13 @@
 """Portal del beneficiario: iniciar la postulación, cargar soportes y enviarla."""
 
+import datetime
+
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.utils import timezone
 
-from apps.nucleo.models import Persona
+from apps.nucleo.models import Persona, RegistroAuditoria
 from apps.postulaciones.models import EstadoDocumento, EstadoPostulacion, Postulacion
 
 PDF = b"%PDF-1.4 prueba"
@@ -121,3 +124,68 @@ def test_con_una_postulacion_activa_no_se_crea_otra(sesion):
     sesion.post(reverse("portal:nueva"), {"beneficios": ["matricula"]})
     assert Postulacion.objects.count() == 1
     assert "Postúlate a FOEST" not in sesion.get(reverse("portal:inicio")).content.decode()
+
+
+# --- Radicado: lo registra el estudiante ------------------------------------------------------
+
+
+def _enviada(sesion):
+    postulacion = _iniciar(sesion)
+    for documento in postulacion.documentos.all():
+        _cargar(sesion, documento)
+    sesion.post(reverse("portal:enviar", args=[postulacion.pk]))
+    postulacion.refresh_from_db()
+    return postulacion
+
+
+def _radicar(sesion, postulacion, numero="2026-ER-0099", fecha=None):
+    fecha = fecha or timezone.localdate()
+    return sesion.post(
+        reverse("portal:radicado", args=[postulacion.pk]),
+        {"numero_radicado": numero, "fecha_radicado": fecha.isoformat()},
+    )
+
+
+def test_el_estudiante_registra_su_radicado(sesion):
+    postulacion = _enviada(sesion)
+    pagina = sesion.get(reverse("portal:postulacion", args=[postulacion.pk])).content.decode()
+    assert "Guardar radicado" in pagina
+    _radicar(sesion, postulacion, "2026-er-0099")
+    postulacion.refresh_from_db()
+    assert postulacion.numero_radicado == "2026-ER-0099"
+    assert RegistroAuditoria.objects.filter(accion="postulacion.radicado").exists()
+
+
+def test_no_registra_radicado_en_borrador(sesion):
+    postulacion = _iniciar(sesion)
+    _radicar(sesion, postulacion)
+    postulacion.refresh_from_db()
+    assert postulacion.numero_radicado == ""
+
+
+def test_rechaza_fecha_futura(sesion):
+    postulacion = _enviada(sesion)
+    _radicar(sesion, postulacion, fecha=timezone.localdate() + datetime.timedelta(days=1))
+    postulacion.refresh_from_db()
+    assert postulacion.numero_radicado == ""
+
+
+def test_rechaza_radicado_repetido(sesion, convocatoria, regimen_2025):
+    otra = Persona.objects.create(
+        tipo_documento="CC", numero_documento="1000000055", nombres="Otra", apellidos="Persona"
+    )
+    Postulacion.objects.create(
+        persona=otra,
+        convocatoria=convocatoria,
+        tramite="primera_vez",
+        regimen=regimen_2025,
+        numero_radicado="2026-ER-0099",
+    )
+    postulacion = _enviada(sesion)
+    _radicar(sesion, postulacion, "2026-ER-0099")
+    postulacion.refresh_from_db()
+    assert postulacion.numero_radicado == ""
+
+
+def test_subsanacion_da_nueve_dias_habiles(convocatoria):
+    assert convocatoria.dias_subsanacion == 9

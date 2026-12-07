@@ -15,6 +15,7 @@ from apps.nucleo.models import RegistroAuditoria
 
 from . import servicios
 from .estados import maquina_documento, maquina_postulacion
+from .formularios import RadicadoForm
 from .models import Archivo, DocumentoRequerido, EstadoDocumento, EstadoPostulacion, Postulacion
 from .permisos import persona_requerida
 
@@ -128,6 +129,14 @@ def postulacion(request: HttpRequest, pk) -> HttpResponse:
             "en_borrador": postulacion.estado == P.BORRADOR,
             "en_subsanacion": postulacion.estado == P.SUBSANACION,
             "beneficios": postulacion.beneficios.all(),
+            "admite_radicado": postulacion.estado in servicios.ESTADOS_ADMITEN_RADICADO,
+            "radicado_form": RadicadoForm(
+                initial={
+                    "numero_radicado": postulacion.numero_radicado,
+                    "fecha_radicado": postulacion.fecha_radicado,
+                    "numero_carpeta": postulacion.numero_carpeta,
+                }
+            ),
         },
     )
 
@@ -178,10 +187,35 @@ def enviar(request: HttpRequest, pk) -> HttpResponse:
         maquina_postulacion.transicionar(postulacion, destino, request.user)
         messages.success(
             request,
-            "Postulación enviada. Ahora lleve la carpeta física a la oficina FOEST para radicarla.",
+            "Postulación enviada. Ahora radique la carpeta física en la Alcaldía y registre aquí "
+            "el número de radicado.",
         )
     except TransicionNoPermitida as error:
         messages.error(request, str(error))
+    return redirect("portal:postulacion", pk=pk)
+
+
+@persona_requerida
+@require_POST
+def radicado(request: HttpRequest, pk) -> HttpResponse:
+    postulacion = _mi_postulacion(request, pk)
+    form = RadicadoForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Revise el número y la fecha del radicado")
+        return redirect("portal:postulacion", pk=pk)
+    try:
+        servicios.registrar_radicado(
+            postulacion,
+            form.cleaned_data["numero_radicado"],
+            form.cleaned_data["fecha_radicado"],
+            request.user,
+            form.cleaned_data["numero_carpeta"],
+            ip=request.META.get("REMOTE_ADDR"),
+        )
+    except (servicios.ReglaIncumplida, TransicionNoPermitida) as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, "Radicado registrado. FOEST lo verificará con su carpeta física.")
     return redirect("portal:postulacion", pk=pk)
 
 

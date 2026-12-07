@@ -354,6 +354,16 @@ def revisar_documento(
     return documento
 
 
+# Mientras la postulación está en trámite, el estudiante puede registrar o corregir su radicado.
+ESTADOS_ADMITEN_RADICADO = (
+    EstadoPostulacion.PRESENTADA,
+    EstadoPostulacion.EN_REVISION,
+    EstadoPostulacion.SUBSANACION,
+    EstadoPostulacion.CASO_JUNTA,
+    EstadoPostulacion.CASO_DNP,
+)
+
+
 @transaction.atomic
 def registrar_radicado(
     postulacion: Postulacion,
@@ -361,25 +371,51 @@ def registrar_radicado(
     fecha: datetime.date,
     usuario: Usuario,
     numero_carpeta: str = "",
+    ip: str | None = None,
 ) -> Postulacion:
-    """Registra el número del sticker de la Alcaldía. El proceso de radicación es externo."""
-    if not usuario.es_personal_foest:
-        raise TransicionNoPermitida("Solo el personal FOEST registra el radicado")
-    if not numero.strip():
+    """El estudiante registra el número del sticker que le dio la Alcaldía al radicar.
+
+    La radicación es un proceso externo; aquí solo queda el número como llave de control
+    documental. Solo el dueño de la postulación lo registra, y FOEST lo consulta.
+    """
+    if postulacion.persona.usuario_id != usuario.pk:
+        raise TransicionNoPermitida("Solo el estudiante registra el radicado de su postulación")
+    postulacion = Postulacion.objects.select_for_update().get(pk=postulacion.pk)
+    if postulacion.estado not in ESTADOS_ADMITEN_RADICADO:
+        raise ReglaIncumplida("Primero envíe la postulación; con decisión final ya no se cambia")
+    numero = numero.strip().upper()
+    if not numero:
         raise ReglaIncumplida("Escriba el número de radicado")
+    if fecha > timezone.localdate():
+        raise ReglaIncumplida("La fecha del radicado no puede ser futura")
+    if fecha < postulacion.convocatoria.fecha_apertura:
+        raise ReglaIncumplida("La fecha del radicado es anterior a la apertura de la convocatoria")
+    repetido = (
+        Postulacion.objects.filter(numero_radicado__iexact=numero)
+        .exclude(pk=postulacion.pk)
+        .exists()
+    )
+    if repetido:
+        raise ReglaIncumplida("Ese número de radicado ya está registrado en otra postulación")
+    antes = {
+        "numero_radicado": postulacion.numero_radicado,
+        "fecha_radicado": postulacion.fecha_radicado.isoformat()
+        if postulacion.fecha_radicado
+        else None,
+    }
     Postulacion.objects.filter(pk=postulacion.pk).update(
-        numero_radicado=numero.strip(),
+        numero_radicado=numero,
         fecha_radicado=fecha,
         numero_carpeta=numero_carpeta.strip(),
-        recibido_por=usuario,
     )
     RegistroAuditoria.objects.create(
         usuario=usuario,
         accion="postulacion.radicado",
         objeto_tipo="postulaciones.Postulacion",
         objeto_id=str(postulacion.pk),
-        antes={"numero_radicado": postulacion.numero_radicado},
-        despues={"numero_radicado": numero.strip(), "fecha_radicado": fecha.isoformat()},
+        antes=antes,
+        despues={"numero_radicado": numero, "fecha_radicado": fecha.isoformat()},
+        ip=ip,
     )
     postulacion.refresh_from_db()
     return postulacion

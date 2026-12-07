@@ -49,10 +49,24 @@
     {% endfor %}
   </ul>
 
+  {% if admite_radicado %}
+    <section class="radicado">
+      <h2>Radicado de su carpeta</h2>
+      {% if postulacion.tiene_radicado %}
+        <p>Registrado: <strong>{{ postulacion.numero_radicado }}</strong> del {{ postulacion.fecha_radicado|date:"d/m/Y" }}. Si se equivocó, corríjalo aquí.</p>
+      {% else %}
+        <div class="aviso"><span>Radique su carpeta física en la Alcaldía y escriba aquí el número del sticker. Sin radicado, FOEST no puede aprobar su postulación.</span></div>
+      {% endif %}
+      <form method="post" action="{% url 'portal:radicado' postulacion.pk %}">{% csrf_token %}
+        {{ radicado_form.as_p }}<button type="submit">{% if postulacion.tiene_radicado %}Corregir radicado{% else %}Guardar radicado{% endif %}</button>
+      </form>
+    </section>
+  {% endif %}
+
   {% if en_borrador or en_subsanacion %}
     <form method="post" action="{% url 'portal:enviar' postulacion.pk %}" class="enviar">{% csrf_token %}
       <button type="submit" class="boton-grande">{% if en_borrador %}Enviar postulación{% else %}Enviar correcciones{% endif %}</button>
-      {% if en_borrador %}<p class="texto-suave">Al enviarla ya no podrá cambiar los documentos. Después lleve la carpeta física a la oficina FOEST para radicarla.</p>{% endif %}
+      {% if en_borrador %}<p class="texto-suave">Al enviarla ya no podrá cambiar los documentos. Después radique la carpeta física en la Alcaldía y registre aquí el número de radicado.</p>{% endif %}
     </form>
   {% endif %}
 </div>

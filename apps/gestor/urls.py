@@ -16,7 +16,6 @@ urlpatterns = [
     path("", vistas.bandeja, name="bandeja"),
     path("postulaciones/<uuid:pk>/", vistas.postulacion, name="postulacion"),
     path("postulaciones/<uuid:pk>/estado/", vistas.cambiar_estado, name="cambiar_estado"),
-    path("postulaciones/<uuid:pk>/radicado/", vistas.radicado, name="radicado"),
     path("postulaciones/<uuid:pk>/tramite/", vistas.corregir_tramite, name="corregir_tramite"),
     path("documentos/<uuid:pk>/version/", vistas.version_documento, name="version_documento"),
     path("documentos/<uuid:pk>/revisar/", vistas.revisar, name="revisar"),

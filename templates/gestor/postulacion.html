@@ -45,9 +45,12 @@
     {% endif %}
 
     <h2>Radicado de la Alcaldía</h2>
-    <form method="post" action="{% url 'gestor:radicado' postulacion.pk %}">{% csrf_token %}
-      {{ radicado_form.as_p }}<button type="submit">Guardar radicado</button>
-    </form>
+    {% if postulacion.tiene_radicado %}
+      <p>Número <strong>{{ postulacion.numero_radicado }}</strong> del {{ postulacion.fecha_radicado|date:"d/m/Y" }}{% if postulacion.numero_carpeta %} · carpeta {{ postulacion.numero_carpeta }}{% endif %}</p>
+      <p class="texto-suave">Lo registró el estudiante. Verifíquelo contra el sticker de la carpeta física.</p>
+    {% else %}
+      <p class="texto-suave">El estudiante aún no registra el radicado. Sin él no se puede pasar a Cumple.</p>
+    {% endif %}
   </section>
 
   <section class="visor">

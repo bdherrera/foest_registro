@@ -163,23 +163,22 @@ def test_dias_habiles(inicio, dias, fin):
     assert servicios.sumar_dias_habiles(inicio, dias) == fin
 
 
-def test_registrar_radicado(client, coordinador, expediente):
+def test_el_gestor_ve_el_radicado_pero_no_lo_registra(client, coordinador, expediente):
     postulacion, _ = expediente
-    _entrar(client, coordinador).post(
-        reverse("gestor:radicado", args=[postulacion.pk]),
-        {"numero_radicado": "2026-ER-0099", "fecha_radicado": "2026-02-10", "numero_carpeta": "7"},
+    Postulacion.objects.filter(pk=postulacion.pk).update(
+        numero_radicado="2026-ER-0099", fecha_radicado=datetime.date(2026, 2, 10)
     )
-    postulacion.refresh_from_db()
-    assert postulacion.numero_radicado == "2026-ER-0099"
-    assert postulacion.recibido_por == coordinador
+    pagina = _entrar(client, coordinador).get(reverse("gestor:postulacion", args=[postulacion.pk]))
+    assert "2026-ER-0099" in pagina.content.decode()
+    assert "Guardar radicado" not in pagina.content.decode()
 
 
-def test_beneficiario_no_registra_radicado(beneficiario, expediente):
+def test_el_personal_no_registra_radicado(coordinador, expediente):
     postulacion, _ = expediente
     from apps.nucleo.estados import TransicionNoPermitida
 
     with pytest.raises(TransicionNoPermitida):
-        servicios.registrar_radicado(postulacion, "1", datetime.date(2026, 1, 1), beneficiario)
+        servicios.registrar_radicado(postulacion, "1", datetime.date(2026, 1, 1), coordinador)
 
 
 def test_cambiar_estado_desde_el_panel(client, revisor, expediente):

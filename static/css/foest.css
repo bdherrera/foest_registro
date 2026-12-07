@@ -396,3 +396,4 @@ tbody tr:hover { background: #fff8d1; }
 .corregir-tramite summary { cursor: pointer; font-weight: 800; font-style: italic; color: var(--azul); }
 .dato-confirmar { background: var(--fondo-suave); border-left: 6px solid var(--amarillo); border-radius: 8px; padding: 12px 16px; font-size: 1.05rem; }
 .boton-ancho { width: 100%; margin-top: 16px; }
+.radicado { margin-top: 24px; padding-top: 18px; border-top: 2px dashed var(--borde); }
