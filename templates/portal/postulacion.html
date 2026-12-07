@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block titulo %}Postulación {{ postulacion.convocatoria.periodo }} · FOEST{% endblock %}
+{% block contenido %}
+<div class="cabecera-postulacion">
+  <p><a href="{% url 'portal:inicio' %}">← Mis postulaciones</a></p>
+  <h1 class="titulo-franja">Postulación FOEST {{ postulacion.convocatoria.periodo }}</h1>
+  <p>
+    {{ postulacion.get_tramite_display }} · Régimen {{ postulacion.regimen }} ·
+    Beneficios: {% for b in beneficios %}{{ b.get_tipo_display }}{% if not forloop.last %}, {% endif %}{% endfor %} ·
+    <span class="etiqueta etiqueta-{{ postulacion.estado }}">{{ postulacion.get_estado_display }}</span>
+  </p>
+</div>
+
+<div class="tarjeta">
+  {% if en_borrador %}
+    <div class="progreso" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total_obligatorios }}" aria-valuenow="{{ total_cargados }}" aria-label="Documentos obligatorios cargados">
+      <div class="progreso-barra" style="width: {% widthratio total_cargados total_obligatorios 100 %}%"></div>
+    </div>
+    <p class="texto-suave">{{ total_cargados }} de {{ total_obligatorios }} documentos obligatorios cargados. Formatos: PDF, JPG o PNG de hasta 10 MB. Debe conservar el documento físico de todo lo que cargue.</p>
+  {% elif en_subsanacion %}
+    <div class="aviso"><span>FOEST le pidió corregir los documentos marcados como <strong>Subsanable</strong>. Cárguelos de nuevo y luego envíe las correcciones.</span></div>
+  {% else %}
+    <p class="texto-suave">Su postulación ya fue enviada. Aquí puede seguir el estado de cada documento.</p>
+  {% endif %}
+
+  <ul class="documentos">
+    {% for d, puede_cargar in filas %}
+      <li class="documento documento-{{ d.estado }}">
+        <div class="documento-info">
+          <strong>{{ d.requisito.tipo_documento }}</strong>
+          {% if not d.requisito.obligatorio %}<small class="texto-suave">opcional</small>{% endif %}
+          <span class="etiqueta etiqueta-{{ d.estado }}">{{ d.get_estado_display }}</span>
+          {% if d.requisito.condicion %}<small class="texto-suave">{{ d.requisito.condicion }}</small>{% endif %}
+          {% if d.archivo %}<small><a href="{% url 'portal:ver_archivo' d.archivo.pk %}" target="_blank" rel="noopener">Ver {{ d.archivo.nombre_original }}</a>{% if d.estado == "reutilizado" %} · ya lo entregó en un periodo anterior{% endif %}</small>{% endif %}
+          {% if d.observacion %}<small class="observacion">Observación de FOEST: {{ d.observacion }}{% if d.fecha_limite_correccion %} · corrija antes del {{ d.fecha_limite_correccion|date:"d/m/Y" }}{% endif %}</small>{% endif %}
+        </div>
+        {% if puede_cargar %}
+          <form method="post" enctype="multipart/form-data" action="{% url 'portal:cargar' d.pk %}" class="documento-cargue">{% csrf_token %}
+            <label for="archivo-{{ d.pk }}" class="visualmente-oculto">Archivo para {{ d.requisito.tipo_documento }}</label>
+            <input type="file" id="archivo-{{ d.pk }}" name="archivo" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required>
+            <button type="submit" class="boton-pequeno">{% if d.archivo %}Reemplazar{% else %}Cargar{% endif %}</button>
+          </form>
+        {% elif en_borrador and d.estado == "reutilizado" %}
+          <form method="post" action="{% url 'portal:reemplazar' d.pk %}" class="documento-cargue">{% csrf_token %}
+            <button type="submit" class="boton-pequeno boton-secundario">Cargar uno nuevo</button>
+          </form>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+
+  {% if en_borrador or en_subsanacion %}
+    <form method="post" action="{% url 'portal:enviar' postulacion.pk %}" class="enviar">{% csrf_token %}
+      <button type="submit" class="boton-grande">{% if en_borrador %}Enviar postulación{% else %}Enviar correcciones{% endif %}</button>
+      {% if en_borrador %}<p class="texto-suave">Al enviarla ya no podrá cambiar los documentos. Después lleve la carpeta física a la oficina FOEST para radicarla.</p>{% endif %}
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

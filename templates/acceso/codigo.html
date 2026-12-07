@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% block titulo %}Código · FOEST{% endblock %}
+{% block clase_cuerpo %}estrecha{% endblock %}
 {% block contenido %}
-<h1>Revise su correo</h1>
-<p>Si {{ correo }} es válido, le llegó un código que vence en 10 minutos.</p>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Ingresar</button></form>
-<p><a href="{% url 'acceso:ingreso' %}">Pedir otro código</a></p>
+<h1 class="titulo-franja">Revise su correo</h1>
+<div class="tarjeta">
+  <p>Si {{ correo }} es válido, le llegó un código que vence en 10 minutos.</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Ingresar</button></form>
+  <p class="texto-suave"><a href="{% url 'acceso:ingreso' %}">Pedir otro código</a></p>
+</div>
 {% endblock %}

@@ -44,3 +44,41 @@ class Programa(ModeloBase):
 
     def __str__(self) -> str:
         return f"{self.nombre} ({self.institucion})"
+
+
+class DestinoTransporte(ModeloBase):
+    """Municipio de destino con el valor de un recorrido para un periodo."""
+
+    nombre = models.CharField(max_length=100)
+    valor_recorrido = models.DecimalField(max_digits=10, decimal_places=2)
+    vigente_desde = models.CharField(max_length=6, help_text="Periodo, ej.: 2026-1")
+
+    class Meta:
+        verbose_name = "destino de transporte"
+        verbose_name_plural = "destinos de transporte"
+        constraints = [
+            models.UniqueConstraint(fields=["nombre", "vigente_desde"], name="destino_por_periodo")
+        ]
+        ordering = ["nombre", "-vigente_desde"]
+
+    def __str__(self) -> str:
+        return f"{self.nombre} ({self.vigente_desde})"
+
+
+class ParametroAnual(ModeloBase):
+    """Salario mínimo del año, base de los topes en SMMLV y SMDLV."""
+
+    anio = models.PositiveSmallIntegerField(unique=True)
+    smmlv = models.DecimalField("SMMLV", max_digits=12, decimal_places=2)
+
+    class Meta:
+        verbose_name = "parámetro anual"
+        verbose_name_plural = "parámetros anuales"
+        ordering = ["-anio"]
+
+    def __str__(self) -> str:
+        return f"{self.anio}: SMMLV {self.smmlv}"
+
+    @property
+    def smdlv(self):
+        return self.smmlv / 30

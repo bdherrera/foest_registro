@@ -1,13 +1,47 @@
 {% extends "base.html" %}
 {% block titulo %}Inicio · FOEST{% endblock %}
 {% block contenido %}
-<h1>Hola, {{ request.persona.nombres }}</h1>
-<h2>Mis postulaciones</h2>
-<ul>
-  {% for p in postulaciones %}
-    <li>{{ p.convocatoria.periodo }} · {{ p.get_tramite_display }} · {{ p.get_estado_display }}</li>
-  {% empty %}
-    <li>Aún no tiene postulaciones.</li>
-  {% endfor %}
-</ul>
+<p class="titulo-grande">Hola, <span>{{ request.persona.nombres }}</span></p>
+
+{% if convocatoria %}
+  <h1 class="titulo-franja">Postúlate a FOEST {{ convocatoria.periodo }}</h1>
+  <div class="tarjeta">
+    {% if es_nueva_oportunidad %}
+      <div class="aviso"><span>Su postulación anterior en esta convocatoria no continuó. Como la convocatoria sigue abierta, puede presentar una nueva. Los documentos que ya le aprobaron y no vencen se reutilizan.</span></div>
+    {% endif %}
+    <p>Inscripciones hasta el <strong>{{ convocatoria.fecha_cierre|date:"j \d\e F \d\e Y" }}</strong>.</p>
+    <p>Su trámite: <span class="etiqueta">{{ tramite_propuesto }}</span> · Régimen {{ propuesta.regimen }}<br>
+      <small class="texto-suave">{{ propuesta.motivo }}</small></p>
+    <form method="post" action="{% url 'portal:nueva' %}">{% csrf_token %}
+      <fieldset class="opciones">
+        <legend>¿Qué beneficios solicita?</legend>
+        {% for valor, texto in beneficios %}
+          <label class="opcion"><input type="checkbox" name="beneficios" value="{{ valor }}"{% if forloop.first %} checked{% endif %}> {{ texto }}</label>
+        {% endfor %}
+      </fieldset>
+      <button type="submit">Iniciar postulación y cargar documentos</button>
+    </form>
+  </div>
+{% endif %}
+
+<h2 class="titulo-franja titulo-seccion">Mis postulaciones</h2>
+<div class="tarjeta">
+  <div class="tabla-contenedor">
+    <table class="tabla-tarjetas">
+      <thead><tr><th>Periodo</th><th>Trámite</th><th>Estado</th><th></th></tr></thead>
+      <tbody>
+        {% for p in postulaciones %}
+          <tr>
+            <td data-label="Periodo">{{ p.convocatoria.periodo }}</td>
+            <td data-label="Trámite">{{ p.get_tramite_display }}</td>
+            <td data-label="Estado"><span class="etiqueta etiqueta-{{ p.estado }}">{{ p.get_estado_display }}</span></td>
+            <td class="celda-accion"><a class="boton boton-pequeno" href="{% url 'portal:postulacion' p.pk %}">{% if p.estado == "borrador" or p.estado == "subsanacion" %}Cargar documentos{% else %}Ver{% endif %}</a></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4">Aún no tiene postulaciones.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
 {% endblock %}

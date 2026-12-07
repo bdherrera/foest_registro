@@ -13,6 +13,7 @@ from django.contrib.auth.models import Group
 from django.core.cache import cache
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from . import roles
@@ -212,3 +213,53 @@ def _fechas_coinciden(persona: Persona, datos: DatosVinculacion) -> bool:
     ]
     registradas = [(a, b) for a, b in pares if a is not None]
     return bool(registradas) and all(a == b for a, b in registradas)
+
+
+# --- Persona ya registrada en FOEST con este correo -------------------------------------------
+
+
+def persona_por_correo(correo: str) -> Persona | None:
+    """Persona sin cuenta cuyo correo registrado (bases de FOEST) es este.
+
+    El código de un solo uso ya probó que quien ingresa controla el correo. Solo se propone si
+    el correo pertenece a una única persona; si hay varias, debe usar el formulario.
+    """
+    correo = correo.strip().lower()
+    candidatas = list(
+        Persona.objects.filter(usuario__isnull=True)
+        .filter(Q(contactos__correo_1__iexact=correo) | Q(contactos__correo_2__iexact=correo))
+        .distinct()[:2]
+    )
+    return candidatas[0] if len(candidatas) == 1 else None
+
+
+def vincular_por_correo(usuario: Usuario, ip: str | None = None) -> Persona:
+    """Vincula la cuenta con la persona registrada con su correo, tras confirmar y autorizar."""
+    with transaction.atomic():
+        if Persona.objects.filter(usuario=usuario).exists():
+            raise VinculacionRechazada("Esta cuenta ya está vinculada a una persona.")
+        persona = persona_por_correo(usuario.email)
+        if persona is None:
+            raise VinculacionRechazada(
+                "No encontramos un registro con su correo. Complete sus datos."
+            )
+        persona = Persona.objects.select_for_update().get(pk=persona.pk)
+        if persona.usuario_id is not None:
+            raise VinculacionRechazada("Este registro ya tiene una cuenta. Acuda a FOEST.")
+        persona.usuario = usuario
+        persona.autorizacion_datos_version = VERSION_AUTORIZACION_DATOS
+        persona.autorizacion_datos_fecha = timezone.now()
+        persona.save()
+        RegistroAuditoria.objects.create(
+            usuario=usuario,
+            accion="persona.vinculada_por_correo",
+            objeto_tipo="nucleo.Persona",
+            objeto_id=str(persona.pk),
+            ip=ip,
+        )
+        return persona
+
+
+def ocultar(texto: str, visibles: int = 1) -> str:
+    """Muestra solo el inicio de cada palabra: 'Laura Demo' -> 'L**** D***'."""
+    return " ".join(p[:visibles] + "*" * max(len(p) - visibles, 0) for p in texto.split())

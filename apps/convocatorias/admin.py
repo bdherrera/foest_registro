@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Convocatoria, Corte, Regimen, Requisito, TipoDocumento
+from .models import Convocatoria, Corte, Regimen, ReglaCalculo, Requisito, TipoDocumento
 
 
 class CorteEnLinea(admin.TabularInline):
@@ -29,3 +29,9 @@ class TipoDocumentoAdmin(admin.ModelAdmin):
 class RequisitoAdmin(admin.ModelAdmin):
     list_display = ("regimen", "tramite", "beneficio", "tipo_documento", "obligatorio")
     list_filter = ("regimen", "tramite", "beneficio")
+
+
+@admin.register(ReglaCalculo)
+class ReglaCalculoAdmin(admin.ModelAdmin):
+    list_display = ("regimen", "beneficio", "linea", "modo", "porcentaje_fijo", "tope_smmlv")
+    list_filter = ("regimen", "beneficio", "modo")

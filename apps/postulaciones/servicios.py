@@ -13,8 +13,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.convocatorias.models import Convocatoria, Regimen, Requisito, TipoDocumento, Tramite
+from apps.nucleo import roles
 from apps.nucleo.estados import TransicionNoPermitida
-from apps.nucleo.models import Persona, Usuario
+from apps.nucleo.models import Persona, RegistroAuditoria, Usuario
 
 from .estados import maquina_documento
 from .models import (
@@ -25,6 +26,7 @@ from .models import (
     EstadoPostulacion,
     Postulacion,
     ResultadoBeneficio,
+    RevisionDocumento,
 )
 
 TAMANO_MAXIMO = 10 * 1024 * 1024  # 10 MB
@@ -102,13 +104,21 @@ def proponer_tramite(persona: Persona, convocatoria: Convocatoria) -> Propuesta:
 # --- Postulación y checklist ----------------------------------------------------------------
 
 
+# Si la postulación terminó así, la persona puede hacer otra en la misma convocatoria abierta.
+ESTADOS_PERMITEN_NUEVA = (EstadoPostulacion.NO_CUMPLE, EstadoPostulacion.RENUNCIA)
+
+
 @transaction.atomic
 def crear_postulacion(
     persona: Persona, convocatoria: Convocatoria, beneficios: Iterable[str]
 ) -> Postulacion:
     if not convocatoria.esta_abierta():
         raise ReglaIncumplida("La convocatoria no está abierta")
-    existente = Postulacion.objects.filter(persona=persona, convocatoria=convocatoria).first()
+    existente = (
+        Postulacion.objects.filter(persona=persona, convocatoria=convocatoria)
+        .exclude(estado__in=ESTADOS_PERMITEN_NUEVA)
+        .first()
+    )
     if existente:
         return existente
     beneficios = list(dict.fromkeys(beneficios))
@@ -161,10 +171,24 @@ def generar_checklist(postulacion: Postulacion) -> list[DocumentoRequerido]:
     Los archivos nunca se borran: siguen en el expediente de la persona.
     """
     _exigir_borrador(postulacion)
+    return _sincronizar_checklist(postulacion)
+
+
+def _sincronizar_checklist(
+    postulacion: Postulacion, observacion_nuevos: str = ""
+) -> list[DocumentoRequerido]:
+    """Deja la checklist igual a los requisitos vigentes de la postulación.
+
+    Con ``observacion_nuevos`` (postulación ya enviada), los documentos que faltan se crean como
+    Subsanables con esa observación y un plazo, para que el estudiante los cargue al subsanar.
+    """
     requisitos = list(requisitos_aplicables(postulacion).select_related("tipo_documento"))
     postulacion.documentos.exclude(requisito__in=requisitos).delete()
     existentes = set(postulacion.documentos.values_list("requisito_id", flat=True))
     referencia = timezone.localdate()
+    limite = None
+    if observacion_nuevos:
+        limite = sumar_dias_habiles(referencia, postulacion.convocatoria.dias_subsanacion)
     nuevos = []
     for requisito in requisitos:
         if requisito.pk in existentes:
@@ -172,12 +196,20 @@ def generar_checklist(postulacion: Postulacion) -> list[DocumentoRequerido]:
         archivo = archivo_reutilizable(
             postulacion.persona, requisito.tipo_documento, referencia, excluir=postulacion
         )
+        if archivo:
+            estado = EstadoDocumento.REUTILIZADO
+        elif observacion_nuevos:
+            estado = EstadoDocumento.SUBSANABLE
+        else:
+            estado = EstadoDocumento.PENDIENTE
         nuevos.append(
             DocumentoRequerido(
                 postulacion=postulacion,
                 requisito=requisito,
                 archivo=archivo,
-                estado=EstadoDocumento.REUTILIZADO if archivo else EstadoDocumento.PENDIENTE,
+                estado=estado,
+                observacion=observacion_nuevos if estado == EstadoDocumento.SUBSANABLE else "",
+                fecha_limite_correccion=limite if estado == EstadoDocumento.SUBSANABLE else None,
             )
         )
     DocumentoRequerido.objects.bulk_create(nuevos)
@@ -282,3 +314,140 @@ def cargar_archivo(
         raise ReglaIncumplida("Este documento no admite un archivo nuevo en su estado actual")
     DocumentoRequerido.objects.filter(pk=documento.pk).update(archivo=archivo)
     return maquina_documento.transicionar(documento, EstadoDocumento.EN_REVISION, usuario)
+
+
+# --- Revisión del gestor ----------------------------------------------------------------------
+
+
+def sumar_dias_habiles(fecha: datetime.date, dias: int) -> datetime.date:
+    """Suma días de lunes a viernes. Los festivos se agregan cuando exista el calendario."""
+    while dias > 0:
+        fecha += datetime.timedelta(days=1)
+        if fecha.weekday() < 5:
+            dias -= 1
+    return fecha
+
+
+@transaction.atomic
+def revisar_documento(
+    documento: DocumentoRequerido, estado: str, revisor: Usuario, comentario: str = ""
+) -> DocumentoRequerido:
+    """Registra la revisión de un documento y cambia su estado por el motor de estados."""
+    if estado == EstadoDocumento.SUBSANABLE and not comentario.strip():
+        raise ReglaIncumplida("Escriba qué debe corregir el estudiante")
+    documento = maquina_documento.transicionar(documento, estado, revisor, comentario=comentario)
+    if estado == EstadoDocumento.SUBSANABLE:
+        dias = documento.postulacion.convocatoria.dias_subsanacion
+        documento.observacion = comentario.strip()
+        documento.fecha_limite_correccion = sumar_dias_habiles(timezone.localdate(), dias)
+        documento.save(update_fields=["observacion", "fecha_limite_correccion", "actualizado_en"])
+    elif estado == EstadoDocumento.NO_CUMPLE:
+        documento.observacion = comentario.strip()
+        documento.save(update_fields=["observacion", "actualizado_en"])
+    RevisionDocumento.objects.create(
+        documento=documento,
+        archivo=documento.archivo,
+        revisor=revisor,
+        estado=estado,
+        comentario=comentario.strip(),
+    )
+    return documento
+
+
+@transaction.atomic
+def registrar_radicado(
+    postulacion: Postulacion,
+    numero: str,
+    fecha: datetime.date,
+    usuario: Usuario,
+    numero_carpeta: str = "",
+) -> Postulacion:
+    """Registra el número del sticker de la Alcaldía. El proceso de radicación es externo."""
+    if not usuario.es_personal_foest:
+        raise TransicionNoPermitida("Solo el personal FOEST registra el radicado")
+    if not numero.strip():
+        raise ReglaIncumplida("Escriba el número de radicado")
+    Postulacion.objects.filter(pk=postulacion.pk).update(
+        numero_radicado=numero.strip(),
+        fecha_radicado=fecha,
+        numero_carpeta=numero_carpeta.strip(),
+        recibido_por=usuario,
+    )
+    RegistroAuditoria.objects.create(
+        usuario=usuario,
+        accion="postulacion.radicado",
+        objeto_tipo="postulaciones.Postulacion",
+        objeto_id=str(postulacion.pk),
+        antes={"numero_radicado": postulacion.numero_radicado},
+        despues={"numero_radicado": numero.strip(), "fecha_radicado": fecha.isoformat()},
+    )
+    postulacion.refresh_from_db()
+    return postulacion
+
+
+# Estados en los que ya no se corrige el trámite: la decisión está tomada.
+ESTADOS_CERRADOS = (
+    EstadoPostulacion.CUMPLE,
+    EstadoPostulacion.NO_CUMPLE,
+    EstadoPostulacion.RENUNCIA,
+    EstadoPostulacion.EXTEMPORANEA,
+)
+
+
+@transaction.atomic
+def corregir_tramite(
+    postulacion: Postulacion,
+    tramite: str,
+    regimen: Regimen,
+    motivo: str,
+    usuario: Usuario,
+    ip: str | None = None,
+) -> Postulacion:
+    """El gestor corrige el trámite o el régimen que propuso el sistema.
+
+    Sirve cuando el historial está incompleto (bases antiguas sin cargar) o en casos especiales.
+    Recalcula la checklist: lo que deja de aplicar se quita y lo nuevo se pide. Si la postulación
+    ya fue enviada, los documentos nuevos quedan Subsanables para que el estudiante los cargue.
+    """
+    if not usuario.groups.filter(name__in=(roles.REVISOR, roles.COORDINADOR)).exists():
+        raise TransicionNoPermitida("Solo el revisor o el coordinador corrigen el trámite")
+    if not motivo.strip():
+        raise ReglaIncumplida("Escriba el motivo de la corrección")
+    if tramite not in Tramite.values:
+        raise ReglaIncumplida("Trámite no válido")
+    postulacion = Postulacion.objects.select_for_update().get(pk=postulacion.pk)
+    if postulacion.estado in ESTADOS_CERRADOS:
+        raise ReglaIncumplida("La postulación ya tiene una decisión final")
+    if tramite == postulacion.tramite and regimen.pk == postulacion.regimen_id:
+        raise ReglaIncumplida("El trámite y el régimen no cambiaron")
+
+    antes = {
+        "tramite": postulacion.tramite,
+        "regimen": postulacion.regimen.codigo,
+        "documentos": sorted(
+            postulacion.documentos.values_list("requisito__tipo_documento__nombre", flat=True)
+        ),
+    }
+    Postulacion.objects.filter(pk=postulacion.pk).update(tramite=tramite, regimen=regimen)
+    postulacion.refresh_from_db()
+    observacion = ""
+    if postulacion.estado != EstadoPostulacion.BORRADOR:
+        observacion = (
+            f"FOEST corrigió su trámite a {Tramite(tramite).label}; cargue este documento."
+        )
+    documentos = _sincronizar_checklist(postulacion, observacion_nuevos=observacion)
+    RegistroAuditoria.objects.create(
+        usuario=usuario,
+        accion="postulacion.corregir_tramite",
+        objeto_tipo="postulaciones.Postulacion",
+        objeto_id=str(postulacion.pk),
+        antes=antes,
+        despues={
+            "tramite": tramite,
+            "regimen": regimen.codigo,
+            "documentos": sorted(str(d.requisito.tipo_documento) for d in documentos),
+            "motivo": motivo.strip(),
+        },
+        ip=ip,
+    )
+    return postulacion

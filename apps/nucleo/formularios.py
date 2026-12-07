@@ -35,3 +35,10 @@ class VincularForm(forms.Form):
         label="Autorizo el tratamiento de mis datos personales según la Ley 1581 de 2012",
         required=True,
     )
+
+
+class ConfirmarForm(forms.Form):
+    acepta_tratamiento_datos = forms.BooleanField(
+        label="Autorizo el tratamiento de mis datos personales según la Ley 1581 de 2012",
+        required=True,
+    )

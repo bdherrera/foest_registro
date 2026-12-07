@@ -1,18 +1,28 @@
-<!doctype html>
+{% load static %}<!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titulo %}FOEST{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/foest.css' %}">
 </head>
-<body>
-  <header>
-    <strong>FOEST</strong>
+<body class="{% block clase_cuerpo %}{% endblock %}">
+  <header class="encabezado">
+    <a class="marca" href="/">
+      <span class="marca-foest">FO<span>E</span>ST</span>
+      <span class="marca-entidad">Secretaría de<strong>Educación</strong></span>
+    </a>
     {% if user.is_authenticated %}
-      <form method="post" action="{% url 'acceso:salir' %}">{% csrf_token %}<button type="submit">Salir</button></form>
+      <nav class="navegacion" aria-label="Principal">
+        {% if url_postulaciones %}<a class="boton boton-nav" href="{{ url_postulaciones }}">Postulaciones</a>{% endif %}
+        <form method="post" action="{% url 'acceso:salir' %}">{% csrf_token %}<button type="submit" class="boton-claro">Salir</button></form>
+      </nav>
     {% endif %}
   </header>
-  {% if messages %}<ul>{% for m in messages %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
-  <main>{% block contenido %}{% endblock %}</main>
+  <main class="contenido">
+    {% if messages %}<ul class="mensajes">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+    {% block contenido %}{% endblock %}
+  </main>
+  <footer class="pie">Fondo para la Educación Superior · <strong>Alcaldía de Tocancipá</strong></footer>
 </body>
 </html>

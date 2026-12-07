@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titulo %}FOEST · Convocatoria{% endblock %}
+{% block clase_cuerpo %}portada{% endblock %}
+{% block contenido %}
+<section class="portada-hero">
+  <p class="franja-frase">¡Tu carrera universitaria empieza aquí!</p>
+  {% if convocatoria %}
+    <p class="portada-sub">Se abre la convocatoria</p>
+    <h1 class="portada-titulo">FOEST {{ convocatoria.periodo }}</h1>
+  {% else %}
+    <h1 class="portada-titulo">FOEST</h1>
+  {% endif %}
+  <p class="franja-frase">¡Estudia, crece, construye tu futuro!</p>
+
+  {% if convocatoria %}
+    <p class="portada-fechas">
+      <span>Inscripciones</span>
+      <strong>{{ convocatoria.fecha_apertura|date:"j M Y" }}</strong> a <strong>{{ convocatoria.fecha_cierre|date:"j M Y" }}</strong>
+    </p>
+  {% else %}
+    <p class="portada-fechas"><span>No hay convocatoria abierta en este momento</span></p>
+  {% endif %}
+
+  <a class="boton boton-grande" href="{% url 'portal:inicio' %}">Postulaciones</a>
+  <p class="portada-nota">Para beneficiarios y aspirantes. Ingresa con tu correo, sin contraseña.</p>
+  <p class="portada-aviso">Si tu carpeta no está completa, <strong>no la podrás radicar</strong>.</p>
+</section>
+<p class="portada-personal"><a href="{% url 'gestor:entrar' %}">Acceso del personal FOEST</a></p>
+{% endblock %}
