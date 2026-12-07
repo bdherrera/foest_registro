@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -106,10 +107,24 @@ STORAGES = {
 CELERY_BROKER_URL = env("REDIS_URL", default="redis://localhost:6379/0")
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 CELERY_TIMEZONE = TIME_ZONE
+CELERY_BEAT_SCHEDULE = {
+    # Recordatorios y cierre de subsanaciones vencidas, cada mañana.
+    "procesar-subsanaciones": {
+        "task": "apps.postulaciones.tasks.procesar_subsanaciones",
+        "schedule": crontab(hour=6, minute=15),
+    },
+}
 
 # Correo
 vars().update(env.email_url("EMAIL_URL", default="consolemail://"))
+# Dirección pública del sitio, para los enlaces de los correos.
+SITIO_URL = env("SITIO_URL", default="http://localhost:8000")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="FOEST <no-responder@foest.local>")
+
+# Antivirus de los soportes (ClamAV). Vacío = sin revisión (solo desarrollo).
+CLAMAV_HOST = env("CLAMAV_HOST", default="")
+CLAMAV_PUERTO = env.int("CLAMAV_PUERTO", default=3310)
+CLAMAV_ESPERA = env.int("CLAMAV_ESPERA", default=30)
 
 # Sesiones y cookies
 SESSION_COOKIE_AGE = 60 * 60 * 8  # 8 horas

@@ -3,8 +3,10 @@
 from pathlib import PurePath
 
 from django.contrib import messages
-from django.http import FileResponse, HttpRequest, HttpResponse
+from django.core.exceptions import ValidationError
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
@@ -13,9 +15,23 @@ from apps.convocatorias.models import Convocatoria, EstadoConvocatoria, TipoBene
 from apps.nucleo.estados import TransicionNoPermitida
 from apps.nucleo.models import RegistroAuditoria
 
-from . import servicios
-from .estados import maquina_documento, maquina_postulacion
-from .models import Archivo, DocumentoRequerido, EstadoDocumento, EstadoPostulacion, Postulacion
+from . import formulario_pdf, servicios
+from .estados import (
+    convocatoria_abierta,
+    datos_completos,
+    documentos_completos,
+    maquina_documento,
+    maquina_postulacion,
+)
+from .formularios import ConfirmarEnvioForm, ContactoForm, DatosAcademicosForm, RadicadoForm
+from .models import (
+    Archivo,
+    DatosAcademicos,
+    DocumentoRequerido,
+    EstadoDocumento,
+    EstadoPostulacion,
+    Postulacion,
+)
 from .permisos import persona_requerida
 
 D = EstadoDocumento
@@ -117,17 +133,31 @@ def postulacion(request: HttpRequest, pk) -> HttpResponse:
     filas = [(d, _puede_cargar(d)) for d in documentos]
     obligatorios = [d for d in documentos if d.requisito.obligatorio]
     cargados = [d for d in obligatorios if d.archivo_id]
+    academicos = _academicos(postulacion)
     return render(
         request,
         "portal/postulacion.html",
         {
             "postulacion": postulacion,
+            "pasos": _pasos(postulacion, academicos, len(cargados), len(obligatorios)),
+            "academicos": academicos,
+            "academicos_form": DatosAcademicosForm(
+                instance=academicos, tramite=postulacion.tramite
+            ),
             "filas": filas,
             "total_obligatorios": len(obligatorios),
             "total_cargados": len(cargados),
             "en_borrador": postulacion.estado == P.BORRADOR,
             "en_subsanacion": postulacion.estado == P.SUBSANACION,
             "beneficios": postulacion.beneficios.all(),
+            "admite_radicado": postulacion.estado in servicios.ESTADOS_ADMITEN_RADICADO,
+            "radicado_form": RadicadoForm(
+                initial={
+                    "numero_radicado": postulacion.numero_radicado,
+                    "fecha_radicado": postulacion.fecha_radicado,
+                    "numero_carpeta": postulacion.numero_carpeta,
+                }
+            ),
         },
     )
 
@@ -140,8 +170,8 @@ def cargar(request: HttpRequest, pk) -> HttpResponse:
         pk=pk,
         postulacion__persona=request.persona,
     )
-    subido = request.FILES.get("archivo")
-    if subido is None:
+    subido = request.FILES.getlist("archivo")
+    if not subido:
         messages.error(request, "Elija un archivo para cargar")
     elif not _puede_cargar(documento):
         messages.error(request, "Este documento no admite un archivo nuevo en este momento")
@@ -174,14 +204,44 @@ def enviar(request: HttpRequest, pk) -> HttpResponse:
     if destino is None:
         messages.error(request, "La postulación ya fue enviada")
         return redirect("portal:postulacion", pk=pk)
+    if destino == P.PRESENTADA and not ConfirmarEnvioForm(request.POST).is_valid():
+        messages.error(request, "Revise el resumen y marque la declaración antes de enviar")
+        return redirect("portal:resumen", pk=pk)
     try:
         maquina_postulacion.transicionar(postulacion, destino, request.user)
         messages.success(
             request,
-            "Postulación enviada. Ahora lleve la carpeta física a la oficina FOEST para radicarla.",
+            "Postulación enviada. Ahora radique la carpeta física en la Alcaldía y registre aquí "
+            "el número de radicado.",
         )
     except TransicionNoPermitida as error:
         messages.error(request, str(error))
+        if destino == P.PRESENTADA:
+            return redirect("portal:resumen", pk=pk)
+    return redirect("portal:postulacion", pk=pk)
+
+
+@persona_requerida
+@require_POST
+def radicado(request: HttpRequest, pk) -> HttpResponse:
+    postulacion = _mi_postulacion(request, pk)
+    form = RadicadoForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Revise el número y la fecha del radicado")
+        return redirect("portal:postulacion", pk=pk)
+    try:
+        servicios.registrar_radicado(
+            postulacion,
+            form.cleaned_data["numero_radicado"],
+            form.cleaned_data["fecha_radicado"],
+            request.user,
+            form.cleaned_data["numero_carpeta"],
+            ip=request.META.get("REMOTE_ADDR"),
+        )
+    except (servicios.ReglaIncumplida, TransicionNoPermitida) as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, "Radicado registrado. FOEST lo verificará con su carpeta física.")
     return redirect("portal:postulacion", pk=pk)
 
 
@@ -204,4 +264,155 @@ def ver_archivo(request: HttpRequest, pk) -> HttpResponse:
     respuesta["Content-Disposition"] = f'inline; filename="{nombre}"'
     respuesta["Cache-Control"] = "private, no-store"
     respuesta["X-Content-Type-Options"] = "nosniff"
+    return respuesta
+
+
+# --- Mis datos, datos académicos y resumen -----------------------------------------------------
+
+
+def _academicos(postulacion: Postulacion) -> DatosAcademicos | None:
+    return DatosAcademicos.objects.filter(postulacion=postulacion).first()
+
+
+def _pasos(postulacion, academicos, cargados: int, obligatorios: int) -> list[dict]:
+    """Los cuatro pasos del asistente con su estado, para guiar al beneficiario."""
+    contacto = postulacion.persona.contactos.exists()
+    return [
+        {"nombre": "Mis datos", "hecho": contacto, "url": "#mis-datos"},
+        {"nombre": "Datos académicos", "hecho": academicos is not None, "url": "#academicos"},
+        {
+            "nombre": f"Documentos ({cargados}/{obligatorios})",
+            "hecho": obligatorios > 0 and cargados >= obligatorios,
+            "url": "#documentos",
+        },
+        {"nombre": "Revisar y enviar", "hecho": postulacion.estado != P.BORRADOR, "url": ""},
+    ]
+
+
+def _volver(request: HttpRequest):
+    """Regresa a la postulación desde la que se llegó, si es del usuario."""
+    pk = request.POST.get("volver") or request.GET.get("volver")
+    if pk:
+        try:
+            return redirect("portal:postulacion", pk=_mi_postulacion(request, pk).pk)
+        except (Http404, ValidationError, ValueError):
+            pass
+    return redirect("portal:inicio")
+
+
+def _auditar(request: HttpRequest, accion: str, objeto, antes: dict, despues: dict) -> None:
+    RegistroAuditoria.objects.create(
+        usuario=request.user,
+        accion=accion,
+        objeto_tipo=f"{objeto._meta.app_label}.{objeto.__class__.__name__}",
+        objeto_id=str(objeto.pk),
+        antes=antes,
+        despues=despues,
+        ip=request.META.get("REMOTE_ADDR"),
+    )
+
+
+def _como_dict(form) -> dict:
+    return {campo: str(form.cleaned_data.get(campo) or "") for campo in form.Meta.fields}
+
+
+@persona_requerida
+def mis_datos(request: HttpRequest) -> HttpResponse:
+    """Identidad (solo lectura, la corrige FOEST) y datos de contacto editables."""
+    persona = request.persona
+    contacto = persona.contactos.order_by("-actualizado_en").first()
+    if request.method == "POST":
+        form = ContactoForm(request.POST, instance=contacto)
+        if form.is_valid():
+            antes = {c: str(getattr(contacto, c)) for c in form.Meta.fields} if contacto else {}
+            contacto = form.save(commit=False)
+            contacto.persona = persona
+            contacto.save()
+            _auditar(request, "contacto.actualizar", contacto, antes, _como_dict(form))
+            messages.success(request, "Sus datos de contacto quedaron guardados")
+            return _volver(request)
+    else:
+        inicial = {} if contacto else {"correo_1": request.user.email}
+        form = ContactoForm(instance=contacto, initial=inicial)
+    return render(
+        request,
+        "portal/mis_datos.html",
+        {"persona": persona, "form": form, "volver": request.GET.get("volver", "")},
+    )
+
+
+@persona_requerida
+@require_POST
+def academicos(request: HttpRequest, pk) -> HttpResponse:
+    postulacion = _mi_postulacion(request, pk)
+    if postulacion.estado != P.BORRADOR:
+        messages.error(request, "Los datos académicos ya no se pueden cambiar")
+        return redirect("portal:postulacion", pk=pk)
+    actuales = _academicos(postulacion)
+    form = DatosAcademicosForm(request.POST, instance=actuales, tramite=postulacion.tramite)
+    if not form.is_valid():
+        errores = "; ".join(
+            f"{form.fields[c].label}: {e[0]}" if c in form.fields else e[0]
+            for c, e in form.errors.items()
+        )
+        messages.error(request, f"Revise los datos académicos. {errores}")
+        return redirect(f"{reverse('portal:postulacion', args=[pk])}#academicos")
+    antes = {c: str(getattr(actuales, c) or "") for c in form.Meta.fields} if actuales else {}
+    datos = form.save(commit=False)
+    datos.postulacion = postulacion
+    datos.save()
+    _auditar(request, "datos_academicos.guardar", datos, antes, _como_dict(form))
+    messages.success(request, "Datos académicos guardados")
+    return redirect(f"{reverse('portal:postulacion', args=[pk])}#documentos")
+
+
+@persona_requerida
+@require_GET
+def resumen(request: HttpRequest, pk) -> HttpResponse:
+    """Todo lo que se va a enviar, con lo que falta, antes de confirmar."""
+    postulacion = _mi_postulacion(request, pk)
+    if postulacion.estado != P.BORRADOR:
+        return redirect("portal:postulacion", pk=pk)
+    faltantes = [
+        m
+        for m in (
+            convocatoria_abierta(postulacion),
+            datos_completos(postulacion),
+            documentos_completos(postulacion),
+        )
+        if m
+    ]
+    return render(
+        request,
+        "portal/resumen.html",
+        {
+            "postulacion": postulacion,
+            "persona": request.persona,
+            "contacto": request.persona.contactos.order_by("-actualizado_en").first(),
+            "academicos": _academicos(postulacion),
+            "beneficios": postulacion.beneficios.all(),
+            "documentos": postulacion.documentos.select_related(
+                "requisito__tipo_documento", "archivo"
+            ).order_by("-requisito__obligatorio", "requisito__tipo_documento__nombre"),
+            "faltantes": faltantes,
+            "form": ConfirmarEnvioForm(),
+        },
+    )
+
+
+@persona_requerida
+@require_GET
+def formulario(request: HttpRequest, pk) -> HttpResponse:
+    """Formulario en PDF con los datos registrados, para imprimir y firmar."""
+    postulacion = _mi_postulacion(request, pk)
+    faltan = datos_completos(postulacion)
+    if faltan:
+        messages.error(request, f"Para descargar el formulario: {faltan.lower()}")
+        return redirect("portal:postulacion", pk=pk)
+    contenido = formulario_pdf.generar(postulacion)
+    _auditar(request, "formulario.descargar", postulacion, {}, {})
+    respuesta = HttpResponse(contenido, content_type="application/pdf")
+    nombre = f"formulario-foest-{postulacion.convocatoria.periodo}.pdf"
+    respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+    respuesta["Cache-Control"] = "private, no-store"
     return respuesta

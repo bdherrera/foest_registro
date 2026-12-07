@@ -104,6 +104,11 @@ class Postulacion(ModeloBase):
     def tiene_radicado(self) -> bool:
         return bool(self.numero_radicado and self.fecha_radicado)
 
+    @property
+    def codigo_formulario(self) -> str:
+        """Código impreso en el formulario para firma; FOEST lo coteja con el escaneado."""
+        return self.pk.hex[:10].upper()
+
 
 class DatosAcademicos(ModeloBase):
     postulacion = models.OneToOneField(

@@ -23,7 +23,7 @@ from apps.postulaciones.models import (
     Postulacion,
 )
 
-from .formularios import CalculoForm, RadicadoForm, RevisionForm, TramiteForm
+from .formularios import CalculoForm, RevisionForm, TramiteForm
 from .permisos import gestor_requerido
 
 P = EstadoPostulacion
@@ -51,7 +51,8 @@ def bandeja(request: HttpRequest) -> HttpResponse:
     if estado in P.values:
         postulaciones = postulaciones.filter(estado=estado)
     else:
-        postulaciones = postulaciones.filter(estado__in=EN_BANDEJA)
+        # Lo importado de las bases históricas no es trabajo pendiente.
+        postulaciones = postulaciones.filter(estado__in=EN_BANDEJA, importada=False)
     if buscar:
         postulaciones = postulaciones.filter(
             Q(persona__numero_documento__icontains=buscar)
@@ -105,13 +106,6 @@ def postulacion(request: HttpRequest, pk) -> HttpResponse:
             "versiones": versiones,
             "revisiones": elegido.revisiones.select_related("revisor")[:10] if elegido else [],
             "revision_form": RevisionForm(),
-            "radicado_form": RadicadoForm(
-                initial={
-                    "numero_radicado": postulacion.numero_radicado,
-                    "fecha_radicado": postulacion.fecha_radicado,
-                    "numero_carpeta": postulacion.numero_carpeta,
-                }
-            ),
             "destinos": [
                 (valor, P(valor).label)
                 for valor in maquina_postulacion.destinos_permitidos(postulacion, request.user)
@@ -215,29 +209,6 @@ def cambiar_estado(request: HttpRequest, pk) -> HttpResponse:
         messages.error(request, str(error))
     else:
         messages.success(request, "Estado actualizado")
-    return _volver(postulacion.pk)
-
-
-@gestor_requerido
-@require_POST
-def radicado(request: HttpRequest, pk) -> HttpResponse:
-    postulacion = get_object_or_404(Postulacion, pk=pk)
-    form = RadicadoForm(request.POST)
-    if form.is_valid():
-        try:
-            servicios.registrar_radicado(
-                postulacion,
-                form.cleaned_data["numero_radicado"],
-                form.cleaned_data["fecha_radicado"],
-                request.user,
-                form.cleaned_data["numero_carpeta"],
-            )
-        except (TransicionNoPermitida, servicios.ReglaIncumplida) as error:
-            messages.error(request, str(error))
-        else:
-            messages.success(request, "Radicado registrado")
-    else:
-        messages.error(request, "Revise el número y la fecha del radicado")
     return _volver(postulacion.pk)
 
 

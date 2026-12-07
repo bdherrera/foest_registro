@@ -1,6 +1,13 @@
 """Producción. Toda la configuración sensible llega por variables de entorno."""
 
+from django.core.exceptions import ImproperlyConfigured
+
 from .base import *
+
+if not CLAMAV_HOST:
+    raise ImproperlyConfigured(
+        "En producción CLAMAV_HOST es obligatorio: todo soporte pasa por antivirus"
+    )
 
 DEBUG = False
 

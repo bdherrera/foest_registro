@@ -14,5 +14,8 @@ def navegacion(request: HttpRequest) -> dict[str, str]:
     if usuario.groups.filter(name__in=(roles.REVISOR, roles.COORDINADOR)).exists():
         return {"url_postulaciones": reverse("gestor:bandeja")}
     if usuario.groups.filter(name=roles.BENEFICIARIO).exists():
-        return {"url_postulaciones": reverse("portal:inicio")}
+        return {
+            "url_postulaciones": reverse("portal:inicio"),
+            "url_mis_datos": reverse("portal:mis_datos"),
+        }
     return {}

@@ -24,14 +24,6 @@ class RevisionForm(forms.Form):
     )
 
 
-class RadicadoForm(forms.Form):
-    numero_radicado = forms.CharField(label="Número de radicado", max_length=40)
-    fecha_radicado = forms.DateField(
-        label="Fecha del radicado", widget=forms.DateInput(attrs={"type": "date"})
-    )
-    numero_carpeta = forms.CharField(label="Número de carpeta", max_length=20, required=False)
-
-
 class TramiteForm(forms.Form):
     tramite = forms.ChoiceField(label="Trámite", choices=Tramite.choices)
     regimen = forms.ModelChoiceField(label="Régimen", queryset=Regimen.objects.all())

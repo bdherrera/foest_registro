@@ -29,7 +29,7 @@ from apps.nucleo import roles
 from apps.nucleo.models import Contacto, Persona, Usuario
 from apps.postulaciones import servicios
 from apps.postulaciones.estados import maquina_postulacion
-from apps.postulaciones.models import EstadoDocumento, EstadoPostulacion
+from apps.postulaciones.models import DatosAcademicos, EstadoDocumento, EstadoPostulacion
 
 CLAVE_DEMO = "foest-demo-2026"
 
@@ -197,6 +197,22 @@ class Command(BaseCommand):
 
         postulacion = servicios.crear_postulacion(
             persona, convocatoria, ["matricula", "transporte"]
+        )
+        if not persona.contactos.exists():
+            Contacto.objects.create(
+                persona=persona,
+                correo_1=estudiante.email,
+                celular_1="3000000001",
+                direccion="Calle ficticia 1 # 2-3",
+                sector="Centro",
+            )
+        DatosAcademicos.objects.get_or_create(
+            postulacion=postulacion,
+            defaults={
+                "programa_texto": "Universidad Demo · Enfermería",
+                "semestre": 3,
+                "promedio": Decimal("4.10"),
+            },
         )
         if postulacion.estado == EstadoPostulacion.BORRADOR:
             for documento in postulacion.documentos.select_related("requisito__tipo_documento"):

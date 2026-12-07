@@ -8,6 +8,7 @@ import hashlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.utils import timezone
@@ -17,6 +18,7 @@ from apps.nucleo import roles
 from apps.nucleo.estados import TransicionNoPermitida
 from apps.nucleo.models import Persona, RegistroAuditoria, Usuario
 
+from . import cargue_seguro
 from .estados import maquina_documento
 from .models import (
     Archivo,
@@ -30,11 +32,6 @@ from .models import (
 )
 
 TAMANO_MAXIMO = 10 * 1024 * 1024  # 10 MB
-FIRMAS = {
-    b"%PDF-": "application/pdf",
-    b"\x89PNG\r\n\x1a\n": "image/png",
-    b"\xff\xd8\xff": "image/jpeg",
-}
 
 
 class ReglaIncumplida(Exception):
@@ -258,34 +255,33 @@ def archivo_reutilizable(
 # --- Archivos -------------------------------------------------------------------------------
 
 
-def _tipo_real(contenido: bytes) -> str | None:
-    for firma, mime in FIRMAS.items():
-        if contenido.startswith(firma):
-            return mime
-    return None
-
-
 @transaction.atomic
 def cargar_archivo(
-    documento: DocumentoRequerido, subido: UploadedFile, usuario: Usuario
+    documento: DocumentoRequerido,
+    subido: UploadedFile | list[UploadedFile],
+    usuario: Usuario,
 ) -> DocumentoRequerido:
     """Guarda una versión nueva del soporte y pasa el documento a revisión.
 
-    La entrega 6 agrega antivirus y conversión de imágenes a PDF.
+    Acepta un PDF o una o varias fotos (que se unen en un PDF). Todo pasa por el antivirus.
     """
     if documento.postulacion.persona.usuario_id != usuario.pk:
         raise TransicionNoPermitida("No puede cargar documentos de otra persona")
-    if subido.size > TAMANO_MAXIMO:
+    subidos = subido if isinstance(subido, list) else [subido]
+    if sum(s.size for s in subidos) > TAMANO_MAXIMO:
         raise ReglaIncumplida("El archivo supera 10 MB")
-    cabecera = subido.read(16)
-    subido.seek(0)
-    mime = _tipo_real(cabecera)
-    if mime is None:
-        raise ReglaIncumplida("Solo se aceptan archivos PDF, JPG o PNG")
-    huella = hashlib.sha256()
-    for bloque in subido.chunks():
-        huella.update(bloque)
-    subido.seek(0)
+    try:
+        contenido, nombre = cargue_seguro.preparar([(s.name, s.read()) for s in subidos])
+        cargue_seguro.escanear(contenido)
+    except cargue_seguro.ArchivoRechazado as error:
+        raise ReglaIncumplida(str(error)) from error
+    except cargue_seguro.AntivirusNoDisponible as error:
+        raise ReglaIncumplida(
+            "No se pudo revisar el archivo con el antivirus. Intente de nuevo en unos minutos"
+        ) from error
+    mime = cargue_seguro.PDF
+    subido = ContentFile(contenido, name=nombre)
+    huella = hashlib.sha256(contenido)
 
     tipo = documento.requisito.tipo_documento
     persona = documento.postulacion.persona
@@ -293,7 +289,7 @@ def cargar_archivo(
     archivo = Archivo(
         persona=persona,
         tipo_documento=tipo,
-        nombre_original=subido.name[:255],
+        nombre_original=subidos[0].name[:255],
         tipo_mime=mime,
         tamano=subido.size,
         sha256=huella.hexdigest(),
@@ -354,6 +350,16 @@ def revisar_documento(
     return documento
 
 
+# Mientras la postulación está en trámite, el estudiante puede registrar o corregir su radicado.
+ESTADOS_ADMITEN_RADICADO = (
+    EstadoPostulacion.PRESENTADA,
+    EstadoPostulacion.EN_REVISION,
+    EstadoPostulacion.SUBSANACION,
+    EstadoPostulacion.CASO_JUNTA,
+    EstadoPostulacion.CASO_DNP,
+)
+
+
 @transaction.atomic
 def registrar_radicado(
     postulacion: Postulacion,
@@ -361,25 +367,53 @@ def registrar_radicado(
     fecha: datetime.date,
     usuario: Usuario,
     numero_carpeta: str = "",
+    ip: str | None = None,
 ) -> Postulacion:
-    """Registra el número del sticker de la Alcaldía. El proceso de radicación es externo."""
-    if not usuario.es_personal_foest:
-        raise TransicionNoPermitida("Solo el personal FOEST registra el radicado")
-    if not numero.strip():
+    """El estudiante registra el número del sticker que le dio la Alcaldía al radicar.
+
+    La radicación es un proceso externo; aquí solo queda el número como llave de control
+    documental. Solo el dueño de la postulación lo registra, y FOEST lo consulta.
+    """
+    if postulacion.persona.usuario_id != usuario.pk:
+        raise TransicionNoPermitida("Solo el estudiante registra el radicado de su postulación")
+    postulacion = Postulacion.objects.select_for_update().get(pk=postulacion.pk)
+    if postulacion.estado not in ESTADOS_ADMITEN_RADICADO:
+        raise ReglaIncumplida("Primero envíe la postulación; con decisión final ya no se cambia")
+    numero = numero.strip().upper()
+    if not numero:
         raise ReglaIncumplida("Escriba el número de radicado")
+    if fecha > timezone.localdate():
+        raise ReglaIncumplida("La fecha del radicado no puede ser futura")
+    if fecha < postulacion.convocatoria.fecha_apertura:
+        raise ReglaIncumplida("La fecha del radicado es anterior a la apertura de la convocatoria")
+    repetido = (
+        Postulacion.objects.filter(
+            numero_radicado__iexact=numero, convocatoria=postulacion.convocatoria
+        )
+        .exclude(pk=postulacion.pk)
+        .exists()
+    )
+    if repetido:
+        raise ReglaIncumplida("Ese número de radicado ya está registrado en otra postulación")
+    antes = {
+        "numero_radicado": postulacion.numero_radicado,
+        "fecha_radicado": postulacion.fecha_radicado.isoformat()
+        if postulacion.fecha_radicado
+        else None,
+    }
     Postulacion.objects.filter(pk=postulacion.pk).update(
-        numero_radicado=numero.strip(),
+        numero_radicado=numero,
         fecha_radicado=fecha,
         numero_carpeta=numero_carpeta.strip(),
-        recibido_por=usuario,
     )
     RegistroAuditoria.objects.create(
         usuario=usuario,
         accion="postulacion.radicado",
         objeto_tipo="postulaciones.Postulacion",
         objeto_id=str(postulacion.pk),
-        antes={"numero_radicado": postulacion.numero_radicado},
-        despues={"numero_radicado": numero.strip(), "fecha_radicado": fecha.isoformat()},
+        antes=antes,
+        despues={"numero_radicado": numero, "fecha_radicado": fecha.isoformat()},
+        ip=ip,
     )
     postulacion.refresh_from_db()
     return postulacion

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block titulo %}Resumen de la postulación · FOEST{% endblock %}
+{% block contenido %}
+<p><a href="{% url 'portal:postulacion' postulacion.pk %}">← Volver a la postulación</a></p>
+<h1 class="titulo-franja">Revise antes de enviar</h1>
+
+{% if faltantes %}
+  <div class="aviso aviso-error" role="alert"><span>Aún no puede enviarla:
+    <ul>{% for f in faltantes %}<li>{{ f }}</li>{% endfor %}</ul></span></div>
+{% endif %}
+
+<section class="tarjeta">
+  <h2>Postulación FOEST {{ postulacion.convocatoria.periodo }}</h2>
+  <dl class="datos">
+    <dt>Trámite</dt><dd>{{ postulacion.get_tramite_display }}</dd>
+    <dt>Régimen</dt><dd>{{ postulacion.regimen }}</dd>
+    <dt>Beneficios</dt><dd>{% for b in beneficios %}{{ b.get_tipo_display }}{% if not forloop.last %}, {% endif %}{% empty %}Ninguno{% endfor %}</dd>
+  </dl>
+</section>
+
+<section class="tarjeta">
+  <h2>Mis datos <a class="enlace-editar" href="{% url 'portal:mis_datos' %}?volver={{ postulacion.pk }}">Cambiar</a></h2>
+  <dl class="datos">
+    <dt>Nombre</dt><dd>{{ persona.nombres }} {{ persona.apellidos }}</dd>
+    <dt>Documento</dt><dd>{{ persona.get_tipo_documento_display }} {{ persona.numero_documento }}</dd>
+    {% if contacto %}
+      <dt>Correo</dt><dd>{{ contacto.correo_1 }}{% if contacto.correo_2 %} · {{ contacto.correo_2 }}{% endif %}</dd>
+      <dt>Celular</dt><dd>{{ contacto.celular_1 }}{% if contacto.celular_2 %} · {{ contacto.celular_2 }}{% endif %}</dd>
+      <dt>Dirección</dt><dd>{{ contacto.direccion }}{% if contacto.sector %} · {{ contacto.sector }}{% endif %}</dd>
+    {% else %}
+      <dt>Contacto</dt><dd>Sin registrar</dd>
+    {% endif %}
+  </dl>
+</section>
+
+<section class="tarjeta">
+  <h2>Datos académicos <a class="enlace-editar" href="{% url 'portal:postulacion' postulacion.pk %}#academicos">Cambiar</a></h2>
+  {% if academicos %}
+    <dl class="datos">
+      <dt>Institución y programa</dt><dd>{{ academicos.programa_texto|default:academicos.programa }}</dd>
+      <dt>Semestre</dt><dd>{{ academicos.semestre }}</dd>
+      {% if academicos.promedio is not None %}<dt>Promedio</dt><dd>{{ academicos.promedio }}</dd>{% endif %}
+      {% if academicos.materias_inscritas is not None %}<dt>Materias inscritas / perdidas</dt><dd>{{ academicos.materias_inscritas }} / {{ academicos.materias_perdidas|default:"0" }}</dd>{% endif %}
+    </dl>
+  {% else %}
+    <p>Sin registrar.</p>
+  {% endif %}
+</section>
+
+<section class="tarjeta">
+  <h2>Documentos <a class="enlace-editar" href="{% url 'portal:postulacion' postulacion.pk %}#documentos">Cambiar</a></h2>
+  <table>
+    <thead><tr><th>Documento</th><th>Estado</th><th>Archivo</th></tr></thead>
+    <tbody>
+      {% for d in documentos %}
+        <tr>
+          <td data-label="Documento">{{ d.requisito.tipo_documento }}{% if not d.requisito.obligatorio %} <small class="texto-suave">opcional</small>{% endif %}</td>
+          <td data-label="Estado"><span class="etiqueta etiqueta-{{ d.estado }}">{{ d.get_estado_display }}</span></td>
+          <td data-label="Archivo">{% if d.archivo %}<a href="{% url 'portal:ver_archivo' d.archivo.pk %}" target="_blank" rel="noopener">{{ d.archivo.nombre_original }}</a>{% else %}Falta{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="tarjeta">
+  <form method="post" action="{% url 'portal:enviar' postulacion.pk %}" class="enviar">{% csrf_token %}
+    <p class="declaracion">{{ form.declaro }} <label for="{{ form.declaro.id_for_label }}">{{ form.declaro.label }}</label></p>
+    <button type="submit" class="boton-grande"{% if faltantes %} disabled{% endif %}>Enviar postulación</button>
+    <p class="texto-suave">Después de enviarla, radique la carpeta física en la Alcaldía y registre el número del sticker en la postulación.</p>
+  </form>
+</section>
+{% endblock %}

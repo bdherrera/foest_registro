@@ -51,3 +51,23 @@ Sin `DATABASE_URL`, las pruebas usan SQLite en memoria. En la integración conti
 ## Datos reales
 
 Las bases Excel, la hoja SISBÉN y los documentos de los beneficiarios **nunca** se suben a este repositorio. Van en una carpeta `datos/` local, que está excluida por `.gitignore` y bloqueada por pre-commit.
+
+### Importar las bases históricas
+
+Copie los Excel en `datos/` y ejecute (primero con `--simular` para ver los conteos sin guardar):
+
+```bash
+docker compose exec web python manage.py importar_bases_historicas datos/*.xlsx --simular
+docker compose exec web python manage.py importar_bases_historicas datos/*.xlsx
+# Un archivo cuyo nombre no trae el periodo:
+docker compose exec web python manage.py importar_bases_historicas "datos/BASE OFICIAL.xlsx" --periodo 2026-1
+```
+
+- Se puede repetir sin duplicar. No modifica postulaciones hechas en la plataforma ni datos de personas que ya tienen cuenta.
+- Nunca lee las hojas SISBÉN. Los archivos con contraseña se informan y se saltan.
+- Las postulaciones importadas no aparecen en la bandeja del gestor, pero sí cuentan para proponer Renovación o Reintegro, y el correo de la base permite entrar con el botón "Sí, soy yo".
+- Si hay dos versiones del mismo periodo, importe solo la definitiva.
+
+### Correos de aviso y plazos de subsanación
+
+El estudiante recibe un correo al enviar su postulación, cuando debe corregir documentos, dos días hábiles antes de que venza su plazo, al recibir sus correcciones y con la decisión final. Los envía el `worker` (Celery). Cada mañana (6:15) el `worker --beat` cierra como No cumple las subsanaciones vencidas; sin Celery beat se puede programar `python manage.py procesar_subsanaciones` en el cron del servidor. Configure `EMAIL_URL`, `DEFAULT_FROM_EMAIL` y `SITIO_URL` (dirección pública, para los enlaces).

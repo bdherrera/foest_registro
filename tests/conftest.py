@@ -15,8 +15,8 @@ from apps.convocatorias.models import (
     Tramite,
 )
 from apps.nucleo import roles
-from apps.nucleo.models import Persona, Usuario
-from apps.postulaciones.models import Postulacion
+from apps.nucleo.models import Contacto, Persona, Usuario
+from apps.postulaciones.models import DatosAcademicos, Postulacion
 
 
 def crear_usuario(correo: str, rol: str | None = None) -> Usuario:
@@ -64,7 +64,7 @@ def usuarios(beneficiario, otro_beneficiario, revisor, coordinador, administrado
 
 @pytest.fixture
 def persona(beneficiario):
-    return Persona.objects.create(
+    persona = Persona.objects.create(
         tipo_documento="CC",
         numero_documento="1000000001",
         nombres="Ana",
@@ -73,6 +73,13 @@ def persona(beneficiario):
         fecha_expedicion=datetime.date(2022, 3, 20),
         usuario=beneficiario,
     )
+    Contacto.objects.create(
+        persona=persona,
+        correo_1=beneficiario.email,
+        celular_1="3000000001",
+        direccion="Calle ficticia 1",
+    )
+    return persona
 
 
 @pytest.fixture
@@ -147,9 +154,13 @@ def requisitos(regimen_2025, regimen_2023, tipos):
 
 @pytest.fixture
 def postulacion(persona, convocatoria, regimen_2025):
-    return Postulacion.objects.create(
+    postulacion = Postulacion.objects.create(
         persona=persona,
         convocatoria=convocatoria,
         tramite=Tramite.PRIMERA_VEZ,
         regimen=regimen_2025,
     )
+    DatosAcademicos.objects.create(
+        postulacion=postulacion, programa_texto="Universidad Ficticia · Derecho", semestre=2
+    )
+    return postulacion
