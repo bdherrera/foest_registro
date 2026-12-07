@@ -33,13 +33,21 @@ class Programa(ModeloBase):
     nombre = models.CharField(max_length=200)
     snies = models.CharField(max_length=20, blank=True)
     nivel = models.CharField(max_length=20, choices=NivelFormacion.choices)
+    modalidad = models.CharField(max_length=40, blank=True)
+    municipio = models.CharField("municipio donde se ofrece", max_length=80, blank=True)
+    departamento = models.CharField(max_length=80, blank=True)
+    activo = models.BooleanField(default=True)
+    # Nombre, institución, municipio y SNIES en mayúsculas y sin tildes, para buscar.
+    busqueda = models.TextField(blank=True, editable=False)
 
     class Meta:
         constraints = [
+            # Un mismo nombre se ofrece en varias ciudades y modalidades: la llave es el SNIES.
             models.UniqueConstraint(
-                fields=["institucion", "nombre", "nivel"], name="programa_unico_por_institucion"
+                fields=["snies"], condition=~models.Q(snies=""), name="programa_snies_unico"
             )
         ]
+        indexes = [models.Index(fields=["nombre"])]
         ordering = ["nombre"]
 
     def __str__(self) -> str:

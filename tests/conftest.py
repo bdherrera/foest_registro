@@ -16,7 +16,58 @@ from apps.convocatorias.models import (
 )
 from apps.nucleo import roles
 from apps.nucleo.models import Contacto, Persona, Usuario
-from apps.postulaciones.models import DatosAcademicos, Postulacion
+from apps.postulaciones.models import (
+    DECLARACIONES,
+    BeneficioSolicitado,
+    DatosAcademicos,
+    FormularioSolicitud,
+    Postulacion,
+)
+
+
+def completar_formulario(postulacion, modalidad: str = "ea") -> None:
+    """Deja el formulario GE-F041 completo con datos ficticios (para poder enviar)."""
+    DatosAcademicos.objects.update_or_create(
+        postulacion=postulacion,
+        defaults={
+            "programa_texto": "Universidad Ficticia · Derecho",
+            "semestre": 2,
+            "ciudad": "Bogotá",
+            "nivel": "pregrado",
+            "modalidad": "presencial",
+            "horario": "diurno",
+            "promedio": "4.20",
+            "materias_inscritas": 6,
+            "materias_aprobadas": 6,
+            "materias_perdidas": 0,
+            "continua_mismo_programa": True,
+        },
+    )
+    FormularioSolicitud.objects.update_or_create(
+        postulacion=postulacion,
+        defaults={
+            "lugar_expedicion": "Tocancipá",
+            "estado_civil": "soltero",
+            "eps": "EPS Ficticia",
+            "afiliacion_eps": "beneficiario",
+            "trabaja": False,
+            "vivienda": "familiar",
+            "estrato": 2,
+            "personas_hogar": 4,
+            "emergencia_nombre": "Familiar Ficticio",
+            "emergencia_telefono": "3000000009",
+            "emergencia_parentesco": "Madre",
+            "colegio": "Colegio Ficticio",
+            "icfes_puntaje": 300,
+            "icfes_anio": 2021,
+            "valor_matricula": 2500000,
+            "declaraciones": [True] * len(DECLARACIONES),
+        },
+    )
+    if modalidad:
+        BeneficioSolicitado.objects.update_or_create(
+            postulacion=postulacion, tipo="incentivo", defaults={"modalidad": modalidad}
+        )
 
 
 def crear_usuario(correo: str, rol: str | None = None) -> Usuario:
@@ -160,7 +211,5 @@ def postulacion(persona, convocatoria, regimen_2025):
         tramite=Tramite.PRIMERA_VEZ,
         regimen=regimen_2025,
     )
-    DatosAcademicos.objects.create(
-        postulacion=postulacion, programa_texto="Universidad Ficticia · Derecho", semestre=2
-    )
+    completar_formulario(postulacion)
     return postulacion

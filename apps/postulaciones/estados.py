@@ -6,7 +6,6 @@ from apps.nucleo import roles
 from apps.nucleo.estados import MaquinaEstados, transicion
 
 from .models import (
-    DatosAcademicos,
     DocumentoRequerido,
     EstadoDocumento,
     EstadoPostulacion,
@@ -44,11 +43,15 @@ def documentos_completos(postulacion: Postulacion) -> str | None:
 
 
 def datos_completos(postulacion: Postulacion) -> str | None:
-    """Antes de enviar: datos de contacto y datos académicos diligenciados."""
+    """Antes de enviar: datos de contacto y formulario GE-F041 completo."""
     if not postulacion.persona.contactos.exists():
         return "Faltan sus datos de contacto (Mis datos)"
-    if not DatosAcademicos.objects.filter(postulacion=postulacion).exists():
-        return "Faltan los datos académicos de la postulación"
+    from .formulario import faltantes  # evita importación circular
+
+    falta = faltantes(postulacion)
+    if falta:
+        extra = f" y {len(falta) - 3} más" if len(falta) > 3 else ""
+        return "Falta en el formulario: " + ", ".join(falta[:3]) + extra
     return None
 
 

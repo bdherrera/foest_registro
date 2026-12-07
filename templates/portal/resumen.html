@@ -34,7 +34,7 @@
 </section>
 
 <section class="tarjeta">
-  <h2>Datos académicos <a class="enlace-editar" href="{% url 'portal:postulacion' postulacion.pk %}#academicos">Cambiar</a></h2>
+  <h2>Programa y formulario <a class="enlace-editar" href="{% url 'portal:solicitud' postulacion.pk %}">Cambiar</a></h2>
   {% if academicos %}
     <dl class="datos">
       <dt>Institución y programa</dt><dd>{{ academicos.programa_texto|default:academicos.programa }}</dd>

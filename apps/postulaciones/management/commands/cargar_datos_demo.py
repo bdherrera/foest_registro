@@ -27,9 +27,16 @@ from apps.convocatorias.models import (
 )
 from apps.nucleo import roles
 from apps.nucleo.models import Contacto, Persona, Usuario
+from apps.postulaciones import formulario as formulario_ge
 from apps.postulaciones import servicios
 from apps.postulaciones.estados import maquina_postulacion
-from apps.postulaciones.models import DatosAcademicos, EstadoDocumento, EstadoPostulacion
+from apps.postulaciones.models import (
+    DECLARACIONES,
+    DatosAcademicos,
+    EstadoDocumento,
+    EstadoPostulacion,
+    FormularioSolicitud,
+)
 
 CLAVE_DEMO = "foest-demo-2026"
 
@@ -212,8 +219,38 @@ class Command(BaseCommand):
                 "programa_texto": "Universidad Demo · Enfermería",
                 "semestre": 3,
                 "promedio": Decimal("4.10"),
+                "ciudad": "Bogotá",
+                "nivel": "pregrado",
+                "modalidad": "presencial",
+                "horario": "diurno",
             },
         )
+        FormularioSolicitud.objects.get_or_create(
+            postulacion=postulacion,
+            defaults={
+                "lugar_expedicion": "Tocancipá",
+                "estado_civil": "soltero",
+                "eps": "EPS Demo",
+                "afiliacion_eps": "beneficiario",
+                "trabaja": False,
+                "vivienda": "familiar",
+                "estrato": 2,
+                "personas_hogar": 4,
+                "emergencia_nombre": "Familiar Demo",
+                "emergencia_telefono": "3000000009",
+                "emergencia_parentesco": "Madre",
+                "colegio": "Colegio Demo",
+                "icfes_puntaje": 310,
+                "icfes_anio": 2023,
+                "valor_matricula": Decimal("2800000"),
+                "dias_clase": ["lunes", "martes", "miercoles", "jueves"],
+                "destino": DestinoTransporte.objects.filter(nombre="Bogotá").first(),
+                "nequi": "3000000001",
+                "declaraciones": [True] * len(DECLARACIONES),
+            },
+        )
+        postulacion.beneficios.filter(tipo="matricula").update(modalidad="linea_2")
+        formulario_ge.sincronizar_calculo(postulacion)
         if postulacion.estado == EstadoPostulacion.BORRADOR:
             for documento in postulacion.documentos.select_related("requisito__tipo_documento"):
                 nombre = documento.requisito.tipo_documento.nombre

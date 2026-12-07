@@ -110,6 +110,26 @@ class Postulacion(ModeloBase):
         return self.pk.hex[:10].upper()
 
 
+class NivelEstudio(models.TextChoices):
+    TECNICO = "tecnico", "Técnico"
+    TECNOLOGICO = "tecnologico", "Tecnológico"
+    PREGRADO = "pregrado", "Pregrado"
+    POSGRADO = "posgrado", "Posgrado"
+
+
+class ModalidadEstudio(models.TextChoices):
+    PRESENCIAL = "presencial", "Presencial"
+    VIRTUAL = "virtual", "Virtual"
+    SEMIPRESENCIAL = "semipresencial", "Semipresencial"
+    DISTANCIA = "distancia", "Distancia"
+
+
+class HorarioEstudio(models.TextChoices):
+    DIURNO = "diurno", "Diurno"
+    NOCTURNO = "nocturno", "Nocturno"
+    MIXTO = "mixto", "Mixto"
+
+
 class DatosAcademicos(ModeloBase):
     postulacion = models.OneToOneField(
         Postulacion, on_delete=models.CASCADE, related_name="datos_academicos"
@@ -129,7 +149,18 @@ class DatosAcademicos(ModeloBase):
         validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("5"))],
     )
     materias_inscritas = models.PositiveSmallIntegerField(null=True, blank=True)
+    materias_aprobadas = models.PositiveSmallIntegerField(null=True, blank=True)
     materias_perdidas = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Información del programa (GE-F041, sección "Programa de educación superior").
+    ciudad = models.CharField(max_length=80, blank=True)
+    sede = models.CharField(max_length=80, blank=True)
+    nivel = models.CharField(max_length=12, choices=NivelEstudio.choices, blank=True)
+    modalidad = models.CharField(max_length=15, choices=ModalidadEstudio.choices, blank=True)
+    horario = models.CharField(max_length=10, choices=HorarioEstudio.choices, blank=True)
+    snies = models.CharField("registro SNIES", max_length=20, blank=True)
+    continua_mismo_programa = models.BooleanField(
+        "continúa con el mismo programa e institución", null=True, blank=True
+    )
 
     class Meta:
         constraints = [
@@ -142,11 +173,36 @@ class DatosAcademicos(ModeloBase):
         ]
 
 
+class ModalidadBeneficio(models.TextChoices):
+    """Incentivo especial o línea estratégica que el estudiante marca en el GE-F041."""
+
+    S11 = "s11", "Incentivo a los mejores puntajes ICFES Saber 11"
+    EXCELENCIA = "ea", "Incentivo a la excelencia académica"
+    DEPORTISTA = "dep", "Incentivo al mejor deportista"
+    CULTURA = "cul", "Incentivo a la cultura"
+    SUPERACION = "sup", "Incentivo a la superación"
+    LINEA_1 = "linea_1", "Línea 1: auxilio 100 % por convenio"
+    LINEA_2 = "linea_2", "Línea 2: pacto entre tres"
+    LINEA_3 = "linea_3", "Línea 3: pacto entre cuatro"
+    LINEA_4 = "linea_4", "Línea 4: pacto especial"
+    LINEA_5 = "linea_5", "Línea 5: igualdad asertiva"
+    LINEA_6 = "linea_6", "Línea 6: posgrados"
+
+
+INCENTIVOS_ESPECIALES = ("s11", "ea", "dep", "cul", "sup")
+
+
 class BeneficioSolicitado(ModeloBase):
     postulacion = models.ForeignKey(
         Postulacion, on_delete=models.CASCADE, related_name="beneficios"
     )
     tipo = models.CharField(max_length=15, choices=TipoBeneficio.choices)
+    modalidad = models.CharField(
+        max_length=10,
+        choices=ModalidadBeneficio.choices,
+        blank=True,
+        help_text="Incentivo especial o línea estratégica",
+    )
     porcentaje = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     valor_base = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     valor_aprobado = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
@@ -249,3 +305,189 @@ class RevisionDocumento(ModeloBase):
 
     class Meta:
         ordering = ["-creado_en"]
+
+
+# --- Formulario de solicitud GE-F041 ---------------------------------------------------------
+
+
+class EstadoCivil(models.TextChoices):
+    SOLTERO = "soltero", "Soltero(a)"
+    CASADO = "casado", "Casado(a)"
+    UNION_LIBRE = "union_libre", "Unión libre"
+    SEPARADO = "separado", "Separado(a) o divorciado(a)"
+    VIUDO = "viudo", "Viudo(a)"
+
+
+class AfiliacionEps(models.TextChoices):
+    BENEFICIARIO = "beneficiario", "Beneficiario"
+    COTIZANTE = "cotizante", "Cotizante"
+    SUBSIDIADO = "subsidiado", "Subsidiado"
+
+
+class TipoVivienda(models.TextChoices):
+    PROPIA = "propia", "Propia"
+    FAMILIAR = "familiar", "Familiar"
+    ARRENDADA = "arrendada", "Arrendada"
+
+
+class SectorLaboral(models.TextChoices):
+    PUBLICO = "publico", "Público"
+    PRIVADO = "privado", "Privado"
+
+
+GRUPOS_POBLACIONALES = [
+    ("victima", "Víctima del conflicto"),
+    ("lgbti", "LGBTI"),
+    ("afro", "Afrodescendiente"),
+    ("discapacidad", "Persona con discapacidad"),
+    ("indigena", "Indígena"),
+    ("otro", "Otro"),
+]
+OTROS_APOYOS = [
+    ("matricula_cero", "Matrícula Cero"),
+    ("beca", "Beca universitaria"),
+    ("otro_fondo", "Otro fondo de educación superior"),
+    ("credito_condonable", "Crédito condonable"),
+    ("otro", "Otro"),
+]
+DIAS_SEMANA = [
+    ("lunes", "Lunes"),
+    ("martes", "Martes"),
+    ("miercoles", "Miércoles"),
+    ("jueves", "Jueves"),
+    ("viernes", "Viernes"),
+    ("sabado", "Sábado"),
+    ("domingo", "Domingo"),
+]
+# Texto oficial del GE-F041 v3 (noviembre de 2025), hoja "Declaraciones y chequeo".
+DECLARACIONES = [
+    "Declaro, de manera libre y voluntaria, que la información registrada en el presente "
+    "formulario es verídica. Autorizo a la Alcaldía Municipal de Tocancipá y al FOEST a verificar, "
+    "usar y almacenar mis datos personales conforme a la Ley 1581 de 2012 y demás normas "
+    "aplicables en materia de protección de datos.",
+    "Autorizo a la Alcaldía Municipal de Tocancipá y al FOEST para notificarme, a través de "
+    "correo electrónico, cualquier actuación administrativa relacionada con el presente proceso, "
+    "así como demás comunicaciones derivadas de mi condición de beneficiario.",
+    "Reconozco que cualquier error, inconsistencia, omisión o falsedad en los campos de "
+    "matrícula, transporte, renovación o declaraciones puede generar la anulación inmediata de "
+    "mi solicitud. Soy consciente de que la información aquí reportada se entiende entregada "
+    "bajo la gravedad de juramento. En caso de comprobarse adulteración o falsedad documental, "
+    "acepto la suspensión inmediata de mi proceso y las demás consecuencias legales a que haya "
+    "lugar.",
+    "Acepto los términos y condiciones establecidos por el FOEST para el acceso, permanencia y "
+    "continuidad de los beneficios otorgados, así como las obligaciones contempladas en el "
+    "Acuerdo 023 de 2025, sus modificaciones y su decreto reglamentario.",
+    "En caso de incumplir dichas obligaciones, autorizo a la Alcaldía Municipal de Tocancipá a "
+    "reportar mi información personal a las centrales de riesgo, de conformidad con la "
+    "normatividad vigente.",
+    "Me comprometo, en caso de renuncia al beneficio, a informar formalmente al FOEST dentro de "
+    "los quince (15) días hábiles siguientes a la radicación de la presente documentación.",
+]
+
+
+class FormularioSolicitud(ModeloBase):
+    """Campos del formulario GE-F041 que no están en Persona, Contacto ni DatosAcademicos.
+
+    Uno por postulación: los datos cambian de un semestre a otro (SISBÉN, trabajo, hogar). Al
+    iniciar una postulación nueva se precarga con la anterior de la misma persona.
+    """
+
+    postulacion = models.OneToOneField(
+        Postulacion, on_delete=models.CASCADE, related_name="formulario"
+    )
+    # Datos del estudiante
+    lugar_expedicion = models.CharField("documento expedido en", max_length=80, blank=True)
+    estado_civil = models.CharField(max_length=12, choices=EstadoCivil.choices, blank=True)
+    eps = models.CharField("EPS", max_length=80, blank=True)
+    afiliacion_eps = models.CharField(
+        "afiliación a la EPS", max_length=12, choices=AfiliacionEps.choices, blank=True
+    )
+    sisben_categoria = models.CharField("categoría del SISBÉN", max_length=10, blank=True)
+    sisben_fecha_encuesta = models.DateField(
+        "fecha de la encuesta vigente del SISBÉN", null=True, blank=True
+    )
+    # Dato sensible (Ley 1581, art. 5): opcional y con autorización expresa.
+    grupos_poblacionales = models.JSONField(default=list, blank=True)
+    grupo_otro = models.CharField("otro grupo, ¿cuál?", max_length=80, blank=True)
+    autoriza_datos_sensibles = models.BooleanField(default=False)
+    otros_apoyos = models.JSONField(
+        "otros subsidios, incentivos o apoyos que recibe", default=list, blank=True
+    )
+    otro_apoyo_cual = models.CharField("otro apoyo, ¿cuál?", max_length=120, blank=True)
+    # Información laboral
+    trabaja = models.BooleanField("¿trabaja actualmente?", null=True, blank=True)
+    sector_laboral = models.CharField(max_length=10, choices=SectorLaboral.choices, blank=True)
+    empresa = models.CharField("nombre de la empresa", max_length=120, blank=True)
+    cargo = models.CharField(max_length=80, blank=True)
+    # Hogar
+    vivienda = models.CharField(
+        "la vivienda donde vive es", max_length=10, choices=TipoVivienda.choices, blank=True
+    )
+    tiempo_vivienda = models.CharField(
+        "¿cuánto tiempo lleva viviendo allí?", max_length=40, blank=True
+    )
+    estrato = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(6)]
+    )
+    personas_a_cargo = models.PositiveSmallIntegerField(
+        "personas a cargo", null=True, blank=True, validators=[MaxValueValidator(30)]
+    )
+    personas_hogar = models.PositiveSmallIntegerField(
+        "personas en el núcleo familiar",
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(30)],
+    )
+    # Contacto familiar de emergencia
+    emergencia_nombre = models.CharField("nombre", max_length=120, blank=True)
+    emergencia_cedula = models.CharField("cédula", max_length=20, blank=True)
+    emergencia_telefono = models.CharField("teléfono", max_length=15, blank=True)
+    emergencia_ocupacion = models.CharField("ocupación", max_length=80, blank=True)
+    emergencia_parentesco = models.CharField("parentesco", max_length=40, blank=True)
+    emergencia_correo = models.EmailField("correo electrónico", blank=True)
+    emergencia_direccion = models.CharField("dirección", max_length=200, blank=True)
+    # Educación media (solo primera vez)
+    colegio = models.CharField("institución de educación media", max_length=150, blank=True)
+    fecha_grado = models.DateField("fecha de graduación", null=True, blank=True)
+    icfes_puntaje = models.PositiveSmallIntegerField(
+        "puntaje ICFES Saber 11", null=True, blank=True, validators=[MaxValueValidator(500)]
+    )
+    icfes_anio = models.PositiveSmallIntegerField(
+        "año de presentación",
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1980), MaxValueValidator(2100)],
+    )
+    promedio_once = models.DecimalField(
+        "promedio de grado once",
+        max_digits=4,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+    )
+    puesto_once = models.PositiveSmallIntegerField("puesto en grado once", null=True, blank=True)
+    # Matrícula y transporte
+    valor_matricula = models.DecimalField(
+        "valor ordinario de la matrícula",
+        max_digits=12,
+        decimal_places=0,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0"))],
+    )
+    dias_clase = models.JSONField("días de clase", default=list, blank=True)
+    destino = models.ForeignKey(
+        DestinoTransporte,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        verbose_name="destino (ciudad o municipio)",
+    )
+    nequi = models.CharField("celular con cuenta Nequi", max_length=15, blank=True)
+    # Declaraciones 1 a 6 del formulario: todas obligatorias para enviar.
+    declaraciones = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        verbose_name = "formulario de solicitud (GE-F041)"
+        verbose_name_plural = "formularios de solicitud (GE-F041)"
