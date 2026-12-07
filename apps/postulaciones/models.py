@@ -12,7 +12,7 @@ from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
-from apps.catalogos.models import DestinoTransporte, Programa
+from apps.catalogos.models import DestinoTransporte, Municipio, Programa
 from apps.convocatorias.models import (
     Convocatoria,
     Corte,
@@ -480,12 +480,22 @@ class FormularioSolicitud(ModeloBase):
         validators=[MinValueValidator(Decimal("0"))],
     )
     dias_clase = models.JSONField("días de clase", default=list, blank=True)
+    ciudad_destino = models.ForeignKey(
+        Municipio,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="destino (ciudad o municipio)",
+    )
+    # Tarifa con la que se calcula el transporte: se asigna sola si el municipio la tiene;
+    # si no, la elige el gestor al revisar.
     destino = models.ForeignKey(
         DestinoTransporte,
         null=True,
         blank=True,
         on_delete=models.PROTECT,
-        verbose_name="destino (ciudad o municipio)",
+        verbose_name="tarifa de transporte",
     )
     nequi = models.CharField("celular con cuenta Nequi", max_length=15, blank=True)
     # Declaraciones 1 a 6 del formulario: todas obligatorias para enviar.

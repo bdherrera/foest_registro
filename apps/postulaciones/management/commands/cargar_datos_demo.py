@@ -14,7 +14,13 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.catalogos.models import DestinoTransporte, Institucion, ParametroAnual, Programa
+from apps.catalogos.models import (
+    DestinoTransporte,
+    Institucion,
+    Municipio,
+    ParametroAnual,
+    Programa,
+)
 from apps.convocatorias.models import (
     Convocatoria,
     EstadoConvocatoria,
@@ -259,7 +265,7 @@ class Command(BaseCommand):
                 "icfes_anio": 2023,
                 "valor_matricula": Decimal("2800000"),
                 "dias_clase": ["lunes", "martes", "miercoles", "jueves"],
-                "destino": DestinoTransporte.objects.filter(nombre="Bogotá").first(),
+                "ciudad_destino": Municipio.objects.filter(nombre="Bogotá, D.C.").first(),
                 "nequi": "3000000001",
                 "declaraciones": [True] * len(DECLARACIONES),
             },

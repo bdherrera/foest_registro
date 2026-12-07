@@ -142,7 +142,8 @@
   <h2>Subsidio de transporte y giro</h2>
   <div class="campos">
     {% include "portal/_campo.html" with c=f.dias_clase ancho=1 %}
-    {% include "portal/_campo.html" with c=f.destino %}
+    {% include "portal/_campo.html" with c=f.municipio_destino %}
+    <datalist id="municipios">{% for m in f.municipios %}<option value="{{ m }}">{% endfor %}</datalist>
     {% include "portal/_campo.html" with c=f.nequi %}
   </div>
   <p class="texto-suave">Los días deben coincidir con el horario de clases que adjunta.</p>
