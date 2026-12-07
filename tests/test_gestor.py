@@ -199,3 +199,15 @@ def test_ingreso_del_gestor_lleva_a_la_bandeja(client, revisor):
         {"username": "revisor@ejemplo.com", "password": "clave-larga-segura-123"},
     )
     assert respuesta.url == reverse("gestor:bandeja")
+
+
+def test_encabezado_lleva_a_la_bandeja_al_revisor(client, revisor):
+    client.force_login(revisor)
+    respuesta = client.get(reverse("gestor:bandeja"))
+    assert f'href="{reverse("gestor:bandeja")}">Postulaciones</a>' in respuesta.content.decode()
+
+
+def test_encabezado_lleva_al_portal_al_beneficiario(client, persona, beneficiario):
+    client.force_login(beneficiario)
+    respuesta = client.get(reverse("portal:inicio"))
+    assert f'href="{reverse("portal:inicio")}">Postulaciones</a>' in respuesta.content.decode()

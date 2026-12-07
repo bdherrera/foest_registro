@@ -13,7 +13,10 @@
       <span class="marca-entidad">Secretaría de<strong>Educación</strong></span>
     </a>
     {% if user.is_authenticated %}
-      <form method="post" action="{% url 'acceso:salir' %}">{% csrf_token %}<button type="submit" class="boton-claro">Salir</button></form>
+      <nav class="navegacion" aria-label="Principal">
+        {% if url_postulaciones %}<a class="boton boton-nav" href="{{ url_postulaciones }}">Postulaciones</a>{% endif %}
+        <form method="post" action="{% url 'acceso:salir' %}">{% csrf_token %}<button type="submit" class="boton-claro">Salir</button></form>
+      </nav>
     {% endif %}
   </header>
   <main class="contenido">

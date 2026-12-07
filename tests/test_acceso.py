@@ -211,3 +211,16 @@ def test_portal_exige_sesion(client):
 @pytest.mark.django_db
 def test_codigo_sin_correo_en_sesion_vuelve_al_ingreso(client):
     assert client.get(reverse("acceso:codigo")).url == reverse("acceso:ingreso")
+
+
+def test_portada_muestra_convocatoria_y_boton_de_postulaciones(client, convocatoria):
+    respuesta = client.get("/")
+    contenido = respuesta.content.decode()
+    assert respuesta.status_code == 200
+    assert f"FOEST {convocatoria.periodo}" in contenido
+    assert f'href="{reverse("portal:inicio")}">Postulaciones</a>' in contenido
+
+
+def test_portada_sin_convocatoria_abierta(client, db):
+    respuesta = client.get("/")
+    assert "No hay convocatoria abierta" in respuesta.content.decode()
