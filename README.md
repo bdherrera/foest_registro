@@ -51,3 +51,19 @@ Sin `DATABASE_URL`, las pruebas usan SQLite en memoria. En la integración conti
 ## Datos reales
 
 Las bases Excel, la hoja SISBÉN y los documentos de los beneficiarios **nunca** se suben a este repositorio. Van en una carpeta `datos/` local, que está excluida por `.gitignore` y bloqueada por pre-commit.
+
+### Importar las bases históricas
+
+Copie los Excel en `datos/` y ejecute (primero con `--simular` para ver los conteos sin guardar):
+
+```bash
+docker compose exec web python manage.py importar_bases_historicas datos/*.xlsx --simular
+docker compose exec web python manage.py importar_bases_historicas datos/*.xlsx
+# Un archivo cuyo nombre no trae el periodo:
+docker compose exec web python manage.py importar_bases_historicas "datos/BASE OFICIAL.xlsx" --periodo 2026-1
+```
+
+- Se puede repetir sin duplicar. No modifica postulaciones hechas en la plataforma ni datos de personas que ya tienen cuenta.
+- Nunca lee las hojas SISBÉN. Los archivos con contraseña se informan y se saltan.
+- Las postulaciones importadas no aparecen en la bandeja del gestor, pero sí cuentan para proponer Renovación o Reintegro, y el correo de la base permite entrar con el botón "Sí, soy yo".
+- Si hay dos versiones del mismo periodo, importe solo la definitiva.

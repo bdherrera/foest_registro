@@ -391,7 +391,9 @@ def registrar_radicado(
     if fecha < postulacion.convocatoria.fecha_apertura:
         raise ReglaIncumplida("La fecha del radicado es anterior a la apertura de la convocatoria")
     repetido = (
-        Postulacion.objects.filter(numero_radicado__iexact=numero)
+        Postulacion.objects.filter(
+            numero_radicado__iexact=numero, convocatoria=postulacion.convocatoria
+        )
         .exclude(pk=postulacion.pk)
         .exists()
     )

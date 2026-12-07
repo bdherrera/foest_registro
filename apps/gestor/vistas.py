@@ -51,7 +51,8 @@ def bandeja(request: HttpRequest) -> HttpResponse:
     if estado in P.values:
         postulaciones = postulaciones.filter(estado=estado)
     else:
-        postulaciones = postulaciones.filter(estado__in=EN_BANDEJA)
+        # Lo importado de las bases históricas no es trabajo pendiente.
+        postulaciones = postulaciones.filter(estado__in=EN_BANDEJA, importada=False)
     if buscar:
         postulaciones = postulaciones.filter(
             Q(persona__numero_documento__icontains=buscar)
