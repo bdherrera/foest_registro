@@ -88,8 +88,12 @@ class Postulacion(ModeloBase):
         verbose_name = "postulación"
         verbose_name_plural = "postulaciones"
         constraints = [
+            # Una sola postulación activa por convocatoria. Si no cumplió o renunció, puede
+            # volver a postularse mientras la convocatoria siga abierta.
             models.UniqueConstraint(
-                fields=["persona", "convocatoria"], name="postulacion_unica_por_convocatoria"
+                fields=["persona", "convocatoria"],
+                condition=~models.Q(estado__in=["no_cumple", "renuncia"]),
+                name="postulacion_activa_unica_por_convocatoria",
             )
         ]
 

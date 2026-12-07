@@ -6,6 +6,9 @@
 {% if convocatoria %}
   <h1 class="titulo-franja">Postúlate a FOEST {{ convocatoria.periodo }}</h1>
   <div class="tarjeta">
+    {% if es_nueva_oportunidad %}
+      <div class="aviso"><span>Su postulación anterior en esta convocatoria no continuó. Como la convocatoria sigue abierta, puede presentar una nueva. Los documentos que ya le aprobaron y no vencen se reutilizan.</span></div>
+    {% endif %}
     <p>Inscripciones hasta el <strong>{{ convocatoria.fecha_cierre|date:"j \d\e F \d\e Y" }}</strong>.</p>
     <p>Su trámite: <span class="etiqueta">{{ tramite_propuesto }}</span> · Régimen {{ propuesta.regimen }}<br>
       <small class="texto-suave">{{ propuesta.motivo }}</small></p>

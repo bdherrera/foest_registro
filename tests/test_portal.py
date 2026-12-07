@@ -19,7 +19,7 @@ def sesion(client, persona, beneficiario, convocatoria, requisitos):
 
 def _iniciar(cliente) -> Postulacion:
     respuesta = cliente.post(reverse("portal:nueva"), {"beneficios": ["matricula"]})
-    postulacion = Postulacion.objects.get()
+    postulacion = Postulacion.objects.latest("creado_en")
     assert respuesta.url == reverse("portal:postulacion", args=[postulacion.pk])
     return postulacion
 
@@ -101,3 +101,23 @@ def test_otra_persona_no_ve_ni_carga_lo_ajeno(sesion, client, otro_beneficiario)
     assert client.get(reverse("portal:postulacion", args=[postulacion.pk])).status_code == 404
     assert client.get(reverse("portal:ver_archivo", args=[documento.archivo_id])).status_code == 404
     assert _cargar(client, postulacion.documentos.last()).status_code == 404
+
+
+@pytest.mark.parametrize("estado", [EstadoPostulacion.NO_CUMPLE, EstadoPostulacion.RENUNCIA])
+def test_si_no_cumplio_puede_postularse_otra_vez_en_la_misma_convocatoria(sesion, estado):
+    anterior = _iniciar(sesion)
+    Postulacion.objects.filter(pk=anterior.pk).update(estado=estado)
+    contenido = sesion.get(reverse("portal:inicio")).content.decode()
+    assert "puede presentar una nueva" in contenido
+    sesion.post(reverse("portal:nueva"), {"beneficios": ["matricula"]})
+    nueva = Postulacion.objects.exclude(pk=anterior.pk).get()
+    assert nueva.estado == EstadoPostulacion.BORRADOR
+    assert nueva.documentos.count() == 6
+
+
+def test_con_una_postulacion_activa_no_se_crea_otra(sesion):
+    primera = _iniciar(sesion)
+    Postulacion.objects.filter(pk=primera.pk).update(estado=EstadoPostulacion.EN_REVISION)
+    sesion.post(reverse("portal:nueva"), {"beneficios": ["matricula"]})
+    assert Postulacion.objects.count() == 1
+    assert "Postúlate a FOEST" not in sesion.get(reverse("portal:inicio")).content.decode()

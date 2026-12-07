@@ -104,13 +104,21 @@ def proponer_tramite(persona: Persona, convocatoria: Convocatoria) -> Propuesta:
 # --- Postulación y checklist ----------------------------------------------------------------
 
 
+# Si la postulación terminó así, la persona puede hacer otra en la misma convocatoria abierta.
+ESTADOS_PERMITEN_NUEVA = (EstadoPostulacion.NO_CUMPLE, EstadoPostulacion.RENUNCIA)
+
+
 @transaction.atomic
 def crear_postulacion(
     persona: Persona, convocatoria: Convocatoria, beneficios: Iterable[str]
 ) -> Postulacion:
     if not convocatoria.esta_abierta():
         raise ReglaIncumplida("La convocatoria no está abierta")
-    existente = Postulacion.objects.filter(persona=persona, convocatoria=convocatoria).first()
+    existente = (
+        Postulacion.objects.filter(persona=persona, convocatoria=convocatoria)
+        .exclude(estado__in=ESTADOS_PERMITEN_NUEVA)
+        .first()
+    )
     if existente:
         return existente
     beneficios = list(dict.fromkeys(beneficios))

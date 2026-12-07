@@ -51,7 +51,12 @@ def inicio(request: HttpRequest) -> HttpResponse:
     )
     convocatoria = _convocatoria_abierta()
     propuesta = None
-    if convocatoria and not postulaciones.filter(convocatoria=convocatoria).exists():
+    activa = (
+        postulaciones.filter(convocatoria=convocatoria)
+        .exclude(estado__in=servicios.ESTADOS_PERMITEN_NUEVA)
+        .exists()
+    )
+    if convocatoria and not activa:
         try:
             propuesta = servicios.proponer_tramite(request.persona, convocatoria)
         except servicios.ReglaIncumplida:
@@ -66,6 +71,9 @@ def inicio(request: HttpRequest) -> HttpResponse:
             "convocatoria": convocatoria,
             "propuesta": propuesta,
             "tramite_propuesto": Tramite(propuesta.tramite).label if propuesta else "",
+            "es_nueva_oportunidad": bool(
+                convocatoria and postulaciones.filter(convocatoria=convocatoria).exists()
+            ),
             "beneficios": [(b.value, b.label) for b in BENEFICIOS_PORTAL],
         },
     )
