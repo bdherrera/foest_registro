@@ -1,13 +1,20 @@
 {% extends "base.html" %}
 {% block titulo %}Inicio · FOEST{% endblock %}
 {% block contenido %}
-<h1>Hola, {{ request.persona.nombres }}</h1>
-<h2>Mis postulaciones</h2>
-<ul>
-  {% for p in postulaciones %}
-    <li>{{ p.convocatoria.periodo }} · {{ p.get_tramite_display }} · {{ p.get_estado_display }}</li>
-  {% empty %}
-    <li>Aún no tiene postulaciones.</li>
-  {% endfor %}
-</ul>
+<p class="titulo-grande">Hola, <span>{{ request.persona.nombres }}</span></p>
+<h1 class="titulo-franja">Mis postulaciones</h1>
+<div class="tarjeta">
+  <div class="tabla-contenedor">
+    <table>
+      <thead><tr><th>Periodo</th><th>Trámite</th><th>Estado</th></tr></thead>
+      <tbody>
+        {% for p in postulaciones %}
+          <tr><td>{{ p.convocatoria.periodo }}</td><td>{{ p.get_tramite_display }}</td><td><span class="etiqueta etiqueta-{{ p.estado }}">{{ p.get_estado_display }}</span></td></tr>
+        {% empty %}
+          <tr><td colspan="3">Aún no tiene postulaciones.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
 {% endblock %}

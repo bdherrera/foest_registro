@@ -1,20 +1,15 @@
 {% extends "base.html" %}
 {% block titulo %}{{ postulacion.persona }} · Gestor FOEST{% endblock %}
 {% block contenido %}
-<style>
-  .gestor { display: grid; grid-template-columns: 280px 1fr 320px; gap: 16px; align-items: start; }
-  .visor iframe, .visor img { width: 100%; height: 75vh; border: 1px solid #ccc; object-fit: contain; }
-  .aviso { background: #fff4d6; border: 1px solid #e0b000; padding: 8px 12px; margin-bottom: 8px; }
-  .lista li.elegido { font-weight: 600; }
-  @media (max-width: 1000px) { .gestor { grid-template-columns: 1fr; } }
-</style>
-<p><a href="{% url 'gestor:bandeja' %}">← Bandeja</a></p>
-<h1>{{ postulacion.persona }} · {{ postulacion.persona.tipo_documento }} {{ postulacion.persona.numero_documento }}</h1>
-<p>
-  {{ postulacion.convocatoria.periodo }} · {{ postulacion.get_tramite_display }} · {{ postulacion.regimen }} ·
-  <strong>{{ postulacion.get_estado_display }}</strong> ·
-  Radicado: {{ postulacion.numero_radicado|default:"sin registrar" }}
-</p>
+<div class="cabecera-postulacion">
+  <p><a href="{% url 'gestor:bandeja' %}">← Bandeja</a></p>
+  <h1 class="titulo-franja">{{ postulacion.persona }} · {{ postulacion.persona.tipo_documento }} {{ postulacion.persona.numero_documento }}</h1>
+  <p>
+    {{ postulacion.convocatoria.periodo }} · {{ postulacion.get_tramite_display }} · {{ postulacion.regimen }} ·
+    <span class="etiqueta etiqueta-{{ postulacion.estado }}">{{ postulacion.get_estado_display }}</span> ·
+    Radicado: {{ postulacion.numero_radicado|default:"sin registrar" }}
+  </p>
+</div>
 
 <div class="gestor">
   <section>
@@ -23,7 +18,7 @@
       {% for d in documentos %}
         <li{% if d == elegido %} class="elegido"{% endif %}>
           <a href="?documento={{ d.pk }}">{{ d.requisito.tipo_documento }}</a>
-          — {{ d.get_estado_display }}{% if not d.requisito.obligatorio %} (opcional){% endif %}
+          <span><span class="etiqueta etiqueta-{{ d.estado }}">{{ d.get_estado_display }}</span>{% if not d.requisito.obligatorio %} <small class="texto-suave">opcional</small>{% endif %}</span>
         </li>
       {% endfor %}
     </ul>
@@ -49,11 +44,11 @@
     {% if elegido %}
       <h2>{{ elegido.requisito.tipo_documento }}</h2>
       <div id="aviso-version" class="aviso" hidden>
-        El estudiante subió una versión nueva de este documento.
+        <span>El estudiante subió una versión nueva de este documento.</span>
         <button type="button" id="boton-actualizar">Actualizar</button>
       </div>
       {% if elegido.archivo %}
-        <p>Versión {{ elegido.archivo.version }} · subida {{ elegido.archivo.creado_en|date:"d/m/Y H:i" }} · {{ elegido.archivo.nombre_original }}</p>
+        <p class="texto-suave">Versión {{ elegido.archivo.version }} · subida {{ elegido.archivo.creado_en|date:"d/m/Y H:i" }} · {{ elegido.archivo.nombre_original }}</p>
         {% if elegido.archivo.tipo_mime == "application/pdf" %}
           <iframe src="{% url 'gestor:ver_archivo' elegido.archivo.pk %}" title="Vista previa del documento"></iframe>
         {% else %}
@@ -70,7 +65,7 @@
   <section>
     {% if elegido %}
       <h2>Revisión</h2>
-      <p>Estado: <strong id="estado-documento">{{ elegido.get_estado_display }}</strong></p>
+      <p>Estado: <strong id="estado-documento" class="etiqueta etiqueta-{{ elegido.estado }}">{{ elegido.get_estado_display }}</strong></p>
       {% if elegido.observacion %}<p>Observación: {{ elegido.observacion }}{% if elegido.fecha_limite_correccion %} (corrige hasta {{ elegido.fecha_limite_correccion|date:"d/m/Y" }}){% endif %}</p>{% endif %}
       <form method="post" action="{% url 'gestor:revisar' elegido.pk %}">{% csrf_token %}
         <input type="hidden" name="archivo_visto" value="{{ elegido.archivo_id|default_if_none:'' }}">
@@ -93,7 +88,7 @@
         {{ form.as_p }}<button type="submit">Calcular</button>
       </form>
       {% if b.valor_calculado is not None %}
-        <p><strong>Valor calculado: ${{ b.valor_calculado|floatformat:"0g" }}</strong></p>
+        <p>Valor calculado: <strong class="calculo-valor">${{ b.valor_calculado|floatformat:"0g" }}</strong></p>
         <ol>{% for paso in b.detalle_calculo.pasos %}<li>{{ paso }}</li>{% endfor %}</ol>
       {% endif %}
     {% empty %}<p>No hay beneficios solicitados.</p>{% endfor %}

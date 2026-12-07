@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block titulo %}Gestor · Ingresar{% endblock %}
+{% block clase_cuerpo %}estrecha{% endblock %}
 {% block contenido %}
-<h1>Gestor documental</h1>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Ingresar</button></form>
+<h1 class="titulo-franja">Gestor documental</h1>
+<div class="tarjeta">
+  <p class="texto-suave">Acceso para el personal de FOEST.</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Ingresar</button></form>
+</div>
 {% endblock %}

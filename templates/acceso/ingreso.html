@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% block titulo %}Ingresar · FOEST{% endblock %}
+{% block clase_cuerpo %}estrecha{% endblock %}
 {% block contenido %}
-<h1>Ingresar</h1>
-<p>Le enviaremos un código de 6 dígitos a su correo. No necesita contraseña.</p>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Enviar código</button></form>
+<p class="titulo-grande">Tu carrera <span>empieza aquí</span></p>
+<h1 class="titulo-franja">Ingresar</h1>
+<div class="tarjeta">
+  <p>Le enviaremos un código de 6 dígitos a su correo. No necesita contraseña.</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Enviar código</button></form>
+</div>
 {% endblock %}

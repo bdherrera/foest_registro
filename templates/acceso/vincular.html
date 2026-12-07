@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block titulo %}Sus datos · FOEST{% endblock %}
+{% block clase_cuerpo %}estrecha{% endblock %}
 {% block contenido %}
-<h1>Confirme su documento</h1>
-<p>Lo hacemos una sola vez para unir su cuenta con su historial en FOEST.</p>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Continuar</button></form>
+<h1 class="titulo-franja">Confirme su documento</h1>
+<div class="tarjeta">
+  <p>Lo hacemos una sola vez para unir su cuenta con su historial en FOEST.</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Continuar</button></form>
+</div>
 {% endblock %}
