@@ -1,7 +1,7 @@
 from django import forms
 
 from apps.catalogos.models import DestinoTransporte
-from apps.convocatorias.models import ReglaCalculo
+from apps.convocatorias.models import Regimen, ReglaCalculo, Tramite
 from apps.postulaciones.models import BeneficioSolicitado, EstadoDocumento
 
 D = EstadoDocumento
@@ -30,6 +30,17 @@ class RadicadoForm(forms.Form):
         label="Fecha del radicado", widget=forms.DateInput(attrs={"type": "date"})
     )
     numero_carpeta = forms.CharField(label="Número de carpeta", max_length=20, required=False)
+
+
+class TramiteForm(forms.Form):
+    tramite = forms.ChoiceField(label="Trámite", choices=Tramite.choices)
+    regimen = forms.ModelChoiceField(label="Régimen", queryset=Regimen.objects.all())
+    motivo = forms.CharField(
+        label="Motivo de la corrección",
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Queda en la auditoría. Ej.: tuvo beneficio en 2025-2 según la base histórica.",
+    )
 
 
 class CalculoForm(forms.ModelForm):

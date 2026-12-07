@@ -23,7 +23,7 @@ from apps.postulaciones.models import (
     Postulacion,
 )
 
-from .formularios import CalculoForm, RadicadoForm, RevisionForm
+from .formularios import CalculoForm, RadicadoForm, RevisionForm, TramiteForm
 from .permisos import gestor_requerido
 
 P = EstadoPostulacion
@@ -117,6 +117,10 @@ def postulacion(request: HttpRequest, pk) -> HttpResponse:
                 for valor in maquina_postulacion.destinos_permitidos(postulacion, request.user)
             ],
             "beneficios": beneficios,
+            "tramite_form": TramiteForm(
+                initial={"tramite": postulacion.tramite, "regimen": postulacion.regimen_id}
+            ),
+            "puede_corregir_tramite": postulacion.estado not in servicios.ESTADOS_CERRADOS,
         },
     )
 
@@ -234,6 +238,30 @@ def radicado(request: HttpRequest, pk) -> HttpResponse:
             messages.success(request, "Radicado registrado")
     else:
         messages.error(request, "Revise el número y la fecha del radicado")
+    return _volver(postulacion.pk)
+
+
+@gestor_requerido
+@require_POST
+def corregir_tramite(request: HttpRequest, pk) -> HttpResponse:
+    postulacion = get_object_or_404(Postulacion, pk=pk)
+    form = TramiteForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Elija trámite y régimen y escriba el motivo")
+        return _volver(postulacion.pk)
+    try:
+        servicios.corregir_tramite(
+            postulacion,
+            form.cleaned_data["tramite"],
+            form.cleaned_data["regimen"],
+            form.cleaned_data["motivo"],
+            request.user,
+            ip=_ip(request),
+        )
+    except (TransicionNoPermitida, servicios.ReglaIncumplida) as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, "Trámite corregido; la lista de documentos se recalculó")
     return _volver(postulacion.pk)
 
 

@@ -34,6 +34,16 @@
       </form>
     {% else %}<p>No hay cambios de estado disponibles para su rol.</p>{% endif %}
 
+    {% if puede_corregir_tramite %}
+      <details class="corregir-tramite">
+        <summary>Corregir trámite o régimen</summary>
+        <p class="texto-suave">El sistema lo propone según el historial. Corríjalo si el historial está incompleto. Se recalcula la lista de documentos{% if postulacion.estado != "borrador" %} y los documentos nuevos quedan Subsanables para el estudiante{% endif %}.</p>
+        <form method="post" action="{% url 'gestor:corregir_tramite' postulacion.pk %}">{% csrf_token %}
+          {{ tramite_form.as_p }}<button type="submit">Corregir trámite</button>
+        </form>
+      </details>
+    {% endif %}
+
     <h2>Radicado de la Alcaldía</h2>
     <form method="post" action="{% url 'gestor:radicado' postulacion.pk %}">{% csrf_token %}
       {{ radicado_form.as_p }}<button type="submit">Guardar radicado</button>
