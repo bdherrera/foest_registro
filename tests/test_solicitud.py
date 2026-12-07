@@ -1,0 +1,373 @@
+"""Formulario de solicitud GE-F041 en línea."""
+
+import datetime
+
+import openpyxl
+import pytest
+from django.core.management import call_command
+from django.urls import reverse
+
+from apps.catalogos.models import DestinoTransporte, Institucion, Programa
+from apps.convocatorias.models import Convocatoria, EstadoConvocatoria
+from apps.nucleo.models import Persona
+from apps.postulaciones import formulario
+from apps.postulaciones.models import (
+    DatosAcademicos,
+    EstadoPostulacion,
+    FormularioSolicitud,
+    Postulacion,
+)
+from tests.conftest import completar_formulario, programa_ficticio
+
+pytestmark = pytest.mark.django_db
+
+
+def _datos_post(**extra):
+    datos = {
+        "lugar_expedicion": "Tocancipá",
+        "estado_civil": "soltero",
+        "eps": "EPS Ficticia",
+        "afiliacion_eps": "subsidiado",
+        "trabaja": "no",
+        "vivienda": "propia",
+        "estrato": "2",
+        "personas_hogar": "3",
+        "emergencia_nombre": "Madre Ficticia",
+        "emergencia_telefono": "310 000 0000",
+        "emergencia_parentesco": "Madre",
+        "colegio": "IE Ficticia",
+        "icfes_puntaje": "320",
+        "icfes_anio": "2024",
+        "valor_matricula": "1250000",
+        "ben-modalidad": "linea_3",
+        "prog-programa": str(programa_ficticio().pk),
+        "prog-ciudad": "Bogotá",
+        "prog-nivel": "pregrado",
+        "prog-modalidad": "presencial",
+        "prog-horario": "diurno",
+        "prog-semestre": "1",
+    }
+    datos.update({f"dec-d{i}": "on" for i in range(1, 7)})
+    datos.update(extra)
+    return datos
+
+
+@pytest.fixture
+def borrador(client, beneficiario, persona, convocatoria, requisitos):
+    client.force_login(beneficiario)
+    client.post(reverse("portal:nueva"), {"beneficios": ["matricula"]})
+    return Postulacion.objects.get(persona=persona)
+
+
+def _url(postulacion):
+    return reverse("portal:solicitud", args=[postulacion.pk])
+
+
+def test_el_formulario_muestra_todas_las_secciones(client, borrador):
+    pagina = client.get(_url(borrador)).content.decode()
+    for texto in (
+        "Datos del estudiante",
+        "Contacto familiar de emergencia",
+        "Beneficios que solicita",
+        "Educación media",
+        "Programa de educación superior",
+        "Valor de la matrícula",
+        "Subsidio de transporte",
+        "Declaraciones",
+        "Línea 2: pacto entre tres",
+    ):
+        assert texto in pagina
+
+
+def test_guardar_completo_permite_enviar(client, borrador):
+    respuesta = client.post(_url(borrador), _datos_post())
+    assert respuesta.status_code == 302
+    assert formulario.faltantes(borrador) == []
+    f = FormularioSolicitud.objects.get(postulacion=borrador)
+    assert f.emergencia_telefono == "3100000000"
+    assert f.declaraciones == [True] * 6
+    beneficio = borrador.beneficios.get()
+    assert (beneficio.tipo, beneficio.modalidad) == ("matricula", "linea_3")
+    assert beneficio.valor_matricula == 1250000
+
+
+def test_se_puede_guardar_a_medias(client, borrador):
+    respuesta = client.post(_url(borrador), {"eps": "EPS Ficticia", "prog-semestre": "1"})
+    assert respuesta.status_code == 302
+    assert FormularioSolicitud.objects.get(postulacion=borrador).eps == "EPS Ficticia"
+    falta = formulario.faltantes(borrador)
+    assert "Documento expedido en" in falta
+    assert "Marque las 6 declaraciones" in falta
+
+
+def test_sin_formulario_completo_no_se_envia(client, borrador):
+    client.post(_url(borrador), _datos_post(**{"dec-d6": ""}))
+    resumen = client.get(reverse("portal:resumen", args=[borrador.pk])).content.decode()
+    assert "Marque las 6 declaraciones" in resumen
+
+
+def test_transporte_exige_dias_destino_y_nequi(client, borrador):
+    client.post(_url(borrador), _datos_post(**{"ben-otros": ["transporte"]}))
+    falta = formulario.faltantes(borrador)
+    assert "Días de clase" in falta
+    assert "Destino (ciudad o municipio)" in falta
+    assert "Celular con cuenta Nequi" in falta
+    destino = DestinoTransporte.objects.create(
+        nombre="Zipaquirá", valor_recorrido=4500, vigente_desde="2026-1"
+    )
+    client.post(
+        _url(borrador),
+        _datos_post(
+            **{
+                "ben-otros": ["transporte"],
+                "dias_clase": ["lunes", "miercoles"],
+                "destino": str(destino.pk),
+                "nequi": "3001112233",
+            }
+        ),
+    )
+    assert formulario.faltantes(borrador) == []
+    transporte = borrador.beneficios.get(tipo="transporte")
+    assert (transporte.destino, transporte.dias_semana) == (destino, 2)
+    # La checklist incluye el documento propio del transporte.
+    assert borrador.documentos.filter(requisito__beneficio="transporte").exists()
+
+
+def test_grupo_poblacional_exige_autorizacion(client, borrador):
+    respuesta = client.post(_url(borrador), _datos_post(grupos_poblacionales=["victima"]))
+    assert respuesta.status_code == 200  # no se guardó: falta la autorización
+    assert not FormularioSolicitud.objects.get(postulacion=borrador).grupos_poblacionales
+    client.post(
+        _url(borrador),
+        _datos_post(grupos_poblacionales=["victima"], autoriza_datos_sensibles="on"),
+    )
+    f = FormularioSolicitud.objects.get(postulacion=borrador)
+    assert f.grupos_poblacionales == ["victima"]
+    assert f.autoriza_datos_sensibles
+
+
+def test_renovacion_pide_semestre_anterior(client, borrador):
+    Postulacion.objects.filter(pk=borrador.pk).update(tramite="renovacion")
+    borrador.refresh_from_db()
+    client.post(_url(borrador), _datos_post())
+    falta = formulario.faltantes(borrador)
+    assert "Promedio" in falta
+    assert "Continúa con el mismo programa e institución" in falta
+    assert "Colegio" not in " ".join(falta)
+
+
+def test_despues_de_enviar_no_se_cambia(client, borrador):
+    client.post(_url(borrador), _datos_post())
+    Postulacion.objects.filter(pk=borrador.pk).update(estado=EstadoPostulacion.PRESENTADA)
+    client.post(_url(borrador), _datos_post(eps="Otra EPS"))
+    assert FormularioSolicitud.objects.get(postulacion=borrador).eps == "EPS Ficticia"
+    assert "disabled" in client.get(_url(borrador)).content.decode()
+
+
+def test_otra_persona_no_ve_el_formulario(client, borrador, otro_beneficiario):
+    Persona.objects.create(
+        tipo_documento="CC",
+        numero_documento="1000000009",
+        nombres="Otra",
+        apellidos="P",
+        usuario=otro_beneficiario,
+    )
+    client.force_login(otro_beneficiario)
+    assert client.get(_url(borrador)).status_code == 404
+
+
+def test_se_precarga_con_la_postulacion_anterior(persona, convocatoria, regimen_2025):
+    anterior_conv = Convocatoria.objects.create(
+        periodo="2025-2",
+        fecha_apertura=datetime.date(2025, 5, 1),
+        fecha_cierre=datetime.date(2025, 8, 31),
+        estado=EstadoConvocatoria.CERRADA,
+    )
+    anterior = Postulacion.objects.create(
+        persona=persona, convocatoria=anterior_conv, tramite="primera_vez", regimen=regimen_2025
+    )
+    completar_formulario(anterior)
+    nueva = Postulacion.objects.create(
+        persona=persona, convocatoria=convocatoria, tramite="renovacion", regimen=regimen_2025
+    )
+    f = formulario.obtener(nueva)
+    assert f.eps == "EPS Ficticia"
+    assert f.emergencia_nombre == "Familiar Ficticio"
+    assert f.declaraciones == []  # se confirman de nuevo
+    assert f.valor_matricula is None  # cambia cada semestre
+    academicos = DatosAcademicos.objects.get(postulacion=nueva)
+    assert academicos.semestre == 3
+    assert academicos.programa == programa_ficticio()
+    assert academicos.programa_texto == "DERECHO"
+    assert academicos.promedio is None
+
+
+@pytest.mark.parametrize(
+    ("valor", "texto"),
+    [
+        (0, "cero pesos"),
+        (1000, "mil pesos"),
+        (21000, "veintiún mil pesos"),
+        (100000, "cien mil pesos"),
+        (1000000, "un millón de pesos"),
+        (1250000, "un millón doscientos cincuenta mil pesos"),
+        (2500000, "dos millones quinientos mil pesos"),
+        (3871519, "tres millones ochocientos setenta y un mil quinientos diecinueve pesos"),
+        (None, ""),
+    ],
+)
+def test_valor_en_letras(valor, texto):
+    assert formulario.en_letras(valor) == texto
+
+
+# --- Programas del SNIES ---------------------------------------------------------------------
+
+
+def _libro_snies(ruta, filas):
+    libro = openpyxl.Workbook()
+    hoja = libro.active
+    hoja.title = "Programas"
+    hoja.append(
+        [
+            "NOMBRE_INSTITUCIÓN",
+            "CÓDIGO_SNIES_DEL_PROGRAMA",
+            "NOMBRE_DEL_PROGRAMA",
+            "ESTADO_PROGRAMA",
+            "NIVEL_ACADÉMICO",
+            "NIVEL_DE_FORMACIÓN",
+            "MODALIDAD",
+            "DEPARTAMENTO_OFERTA_PROGRAMA",
+            "MUNICIPIO_OFERTA_PROGRAMA",
+        ]
+    )
+    for fila in filas:
+        hoja.append(fila)
+    libro.save(ruta)
+    return ruta
+
+
+FILAS_SNIES = [
+    [
+        "UNIVERSIDAD FICTICIA",
+        101,
+        "ENFERMERIA",
+        "Activo",
+        "Pregrado",
+        "Universitario",
+        "Presencial",
+        "Cundinamarca",
+        "Zipaquirá",
+    ],
+    [
+        "UNIVERSIDAD FICTICIA",
+        102,
+        "ENFERMERIA",
+        "Activo",
+        "Pregrado",
+        "Universitario",
+        "Virtual",
+        "Bogotá, D.C.",
+        "Bogotá, D.C.",
+    ],
+    [
+        "INSTITUTO FICTICIO",
+        103,
+        "TECNICA EN SISTEMAS",
+        "Activo",
+        "Pregrado",
+        "Formación técnica profesional",
+        "Presencial",
+        "Cundinamarca",
+        "Tocancipá",
+    ],
+    [
+        "UNIVERSIDAD FICTICIA",
+        104,
+        "MAESTRIA EN DERECHO",
+        "Activo",
+        "Posgrado",
+        "Maestría",
+        "Presencial",
+        "Bogotá, D.C.",
+        "Bogotá, D.C.",
+    ],
+    [
+        "UNIVERSIDAD FICTICIA",
+        105,
+        "PROGRAMA CERRADO",
+        "Inactivo",
+        "Pregrado",
+        "Universitario",
+        "Presencial",
+        "Bogotá, D.C.",
+        "Bogotá, D.C.",
+    ],
+]
+
+
+def test_importar_programas_del_snies(tmp_path):
+    ruta = _libro_snies(tmp_path / "Programas.xlsx", FILAS_SNIES)
+    call_command("importar_programas", str(ruta))
+    call_command("importar_programas", str(ruta))  # repetible
+    assert Programa.objects.count() == 4
+    assert Institucion.objects.count() == 2
+    assert Programa.objects.get(snies="103").nivel == "tecnico"
+    assert Programa.objects.get(snies="104").nivel == "posgrado"
+    _libro_snies(ruta, FILAS_SNIES[:3])
+    call_command("importar_programas", str(ruta))
+    assert not Programa.objects.get(snies="104").activo
+
+
+def test_buscar_programas(client, beneficiario, persona, tmp_path):
+    call_command("importar_programas", str(_libro_snies(tmp_path / "p.xlsx", FILAS_SNIES)))
+    client.force_login(beneficiario)
+    url = reverse("portal:buscar_programas")
+    resultados = client.get(url, {"q": "Enfermería zipaquira"}).json()["resultados"]
+    assert [r["snies"] for r in resultados] == ["101"]
+    assert resultados[0]["nivel"] == "pregrado"
+    assert client.get(url, {"q": "en"}).json()["resultados"] == []
+    assert client.get(url, {"q": "cerrado"}).json()["resultados"] == []
+
+
+def test_buscar_programas_exige_sesion(client):
+    respuesta = client.get(reverse("portal:buscar_programas"), {"q": "enfermeria"})
+    assert respuesta.status_code == 302
+
+
+def test_elegir_programa_del_catalogo_llena_snies(client, borrador, tmp_path):
+    call_command("importar_programas", str(_libro_snies(tmp_path / "p.xlsx", FILAS_SNIES)))
+    programa = Programa.objects.get(snies="101")
+    client.post(_url(borrador), _datos_post(**{"prog-programa": str(programa.pk)}))
+    academicos = DatosAcademicos.objects.get(postulacion=borrador)
+    assert academicos.programa == programa
+    assert academicos.snies == "101"
+    assert academicos.institucion_texto == "UNIVERSIDAD FICTICIA"
+    assert academicos.programa_texto == "ENFERMERIA"
+
+
+def test_buscar_instituciones(client, beneficiario, persona, tmp_path):
+    call_command("importar_programas", str(_libro_snies(tmp_path / "p.xlsx", FILAS_SNIES)))
+    client.force_login(beneficiario)
+    resultados = client.get(
+        reverse("portal:buscar_instituciones"), {"q": "universidad ficti"}
+    ).json()["resultados"]
+    assert [r["nombre"] for r in resultados] == ["UNIVERSIDAD FICTICIA"]
+
+
+def test_programas_de_una_institucion(client, beneficiario, persona, tmp_path):
+    call_command("importar_programas", str(_libro_snies(tmp_path / "p.xlsx", FILAS_SNIES)))
+    client.force_login(beneficiario)
+    institucion = Institucion.objects.get(nombre_oficial="UNIVERSIDAD FICTICIA")
+    resultados = client.get(
+        reverse("portal:buscar_programas"), {"q": "", "institucion": str(institucion.pk)}
+    ).json()["resultados"]
+    assert resultados
+    assert {r["institucion"] for r in resultados} == {"UNIVERSIDAD FICTICIA"}
+
+
+def test_programa_escrito_a_mano_no_se_acepta(client, borrador):
+    datos = _datos_post(**{"prog-programa": "", "prog-programa_texto": "Algo inventado"})
+    respuesta = client.post(_url(borrador), datos)
+    assert respuesta.status_code == 200
+    assert "Elija el programa de la lista del SNIES." in respuesta.content.decode()
+    assert not DatosAcademicos.objects.filter(postulacion=borrador).exists()

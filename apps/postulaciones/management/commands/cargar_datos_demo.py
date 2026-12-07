@@ -14,7 +14,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.catalogos.models import DestinoTransporte, ParametroAnual
+from apps.catalogos.models import DestinoTransporte, Institucion, ParametroAnual, Programa
 from apps.convocatorias.models import (
     Convocatoria,
     EstadoConvocatoria,
@@ -27,9 +27,16 @@ from apps.convocatorias.models import (
 )
 from apps.nucleo import roles
 from apps.nucleo.models import Contacto, Persona, Usuario
+from apps.postulaciones import formulario as formulario_ge
 from apps.postulaciones import servicios
 from apps.postulaciones.estados import maquina_postulacion
-from apps.postulaciones.models import DatosAcademicos, EstadoDocumento, EstadoPostulacion
+from apps.postulaciones.models import (
+    DECLARACIONES,
+    DatosAcademicos,
+    EstadoDocumento,
+    EstadoPostulacion,
+    FormularioSolicitud,
+)
 
 CLAVE_DEMO = "foest-demo-2026"
 
@@ -206,14 +213,59 @@ class Command(BaseCommand):
                 direccion="Calle ficticia 1 # 2-3",
                 sector="Centro",
             )
+        institucion, _ = Institucion.objects.get_or_create(nombre_oficial="UNIVERSIDAD DEMO")
+        programa, _ = Programa.objects.get_or_create(
+            snies="999999",
+            defaults={
+                "institucion": institucion,
+                "nombre": "ENFERMERIA",
+                "nivel": "profesional",
+                "modalidad": "Presencial",
+                "municipio": "Bogotá",
+                "busqueda": "ENFERMERIA UNIVERSIDAD DEMO BOGOTA 999999",
+            },
+        )
         DatosAcademicos.objects.get_or_create(
             postulacion=postulacion,
             defaults={
-                "programa_texto": "Universidad Demo · Enfermería",
+                "programa": programa,
+                "institucion_texto": programa.institucion.nombre_oficial,
+                "programa_texto": programa.nombre,
+                "snies": programa.snies,
                 "semestre": 3,
                 "promedio": Decimal("4.10"),
+                "ciudad": "Bogotá",
+                "nivel": "pregrado",
+                "modalidad": "presencial",
+                "horario": "diurno",
             },
         )
+        FormularioSolicitud.objects.get_or_create(
+            postulacion=postulacion,
+            defaults={
+                "lugar_expedicion": "Tocancipá",
+                "estado_civil": "soltero",
+                "eps": "EPS Demo",
+                "afiliacion_eps": "beneficiario",
+                "trabaja": False,
+                "vivienda": "familiar",
+                "estrato": 2,
+                "personas_hogar": 4,
+                "emergencia_nombre": "Familiar Demo",
+                "emergencia_telefono": "3000000009",
+                "emergencia_parentesco": "Madre",
+                "colegio": "Colegio Demo",
+                "icfes_puntaje": 310,
+                "icfes_anio": 2023,
+                "valor_matricula": Decimal("2800000"),
+                "dias_clase": ["lunes", "martes", "miercoles", "jueves"],
+                "destino": DestinoTransporte.objects.filter(nombre="Bogotá").first(),
+                "nequi": "3000000001",
+                "declaraciones": [True] * len(DECLARACIONES),
+            },
+        )
+        postulacion.beneficios.filter(tipo="matricula").update(modalidad="linea_2")
+        formulario_ge.sincronizar_calculo(postulacion)
         if postulacion.estado == EstadoPostulacion.BORRADOR:
             for documento in postulacion.documentos.select_related("requisito__tipo_documento"):
                 nombre = documento.requisito.tipo_documento.nombre

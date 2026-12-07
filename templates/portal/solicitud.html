@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titulo %}Formulario de solicitud · FOEST{% endblock %}
+{% block contenido %}
+<p><a href="{% url 'portal:postulacion' postulacion.pk %}">← Volver a la postulación</a></p>
+<h1 class="titulo-franja">Formulario de solicitud de beneficios</h1>
+<p class="texto-claro">GE-F041 · Convocatoria {{ postulacion.convocatoria.periodo }} · {{ postulacion.get_tramite_display }}. Puede guardar y seguir después. Lo que ya estaba en FOEST aparece diligenciado: revíselo.</p>
+
+{% if faltantes %}
+  <details class="aviso aviso-faltantes"{% if faltantes|length <= 6 %} open{% endif %}>
+    <summary>Para enviar la postulación faltan {{ faltantes|length }} dato{{ faltantes|length|pluralize }}</summary>
+    <p>{{ faltantes|join:", " }}.</p>
+  </details>
+{% else %}
+  <div class="aviso aviso-exito"><span>El formulario está completo.</span></div>
+{% endif %}
+
+<form method="post" class="solicitud" novalidate>{% csrf_token %}
+<fieldset {% if not editable %}disabled{% endif %}>
+
+<section class="tarjeta" id="estudiante">
+  <h2>1. Datos del estudiante</h2>
+  <dl class="datos datos-compactos">
+    <dt>Nombre</dt><dd>{{ postulacion.persona.nombres }} {{ postulacion.persona.apellidos }}</dd>
+    <dt>Documento</dt><dd>{{ postulacion.persona.get_tipo_documento_display }} {{ postulacion.persona.numero_documento }}</dd>
+    {% if contacto %}<dt>Contacto</dt><dd>{{ contacto.correo_1 }} · {{ contacto.celular_1 }} · {{ contacto.direccion }}{% if contacto.sector %} ({{ contacto.sector }}){% endif %}</dd>{% endif %}
+  </dl>
+  <p><a href="{% url 'portal:mis_datos' %}?volver={{ postulacion.pk }}">Cambiar correo, celular o dirección en Mis datos</a></p>
+  <div class="campos">
+    {% include "portal/_campo.html" with c=f.lugar_expedicion %}
+    {% include "portal/_campo.html" with c=f.estado_civil %}
+    {% include "portal/_campo.html" with c=f.eps %}
+    {% include "portal/_campo.html" with c=f.afiliacion_eps %}
+    {% include "portal/_campo.html" with c=f.sisben_categoria %}
+    {% include "portal/_campo.html" with c=f.sisben_fecha_encuesta %}
+    {% include "portal/_campo.html" with c=f.otros_apoyos ancho=1 %}
+    {% include "portal/_campo.html" with c=f.otro_apoyo_cual %}
+  </div>
+  <details class="sensible"{% if f.grupos_poblacionales.value %} open{% endif %}>
+    <summary>Grupo poblacional (opcional, dato sensible)</summary>
+    <div class="campos">
+      {% include "portal/_campo.html" with c=f.grupos_poblacionales ancho=1 %}
+      {% include "portal/_campo.html" with c=f.grupo_otro %}
+      {% include "portal/_campo.html" with c=f.autoriza_datos_sensibles ancho=1 %}
+    </div>
+  </details>
+</section>
+
+<section class="tarjeta" id="hogar">
+  <h2>Trabajo y hogar</h2>
+  <div class="campos">
+    {% include "portal/_campo.html" with c=f.trabaja %}
+    {% include "portal/_campo.html" with c=f.sector_laboral id="campo-sector" %}
+    {% include "portal/_campo.html" with c=f.empresa id="campo-empresa" %}
+    {% include "portal/_campo.html" with c=f.cargo id="campo-cargo" %}
+    {% include "portal/_campo.html" with c=f.vivienda %}
+    {% include "portal/_campo.html" with c=f.tiempo_vivienda %}
+    {% include "portal/_campo.html" with c=f.estrato %}
+    {% include "portal/_campo.html" with c=f.personas_a_cargo %}
+    {% include "portal/_campo.html" with c=f.personas_hogar %}
+  </div>
+  <h3>Contacto familiar de emergencia</h3>
+  <div class="campos">
+    {% include "portal/_campo.html" with c=f.emergencia_nombre %}
+    {% include "portal/_campo.html" with c=f.emergencia_parentesco %}
+    {% include "portal/_campo.html" with c=f.emergencia_telefono %}
+    {% include "portal/_campo.html" with c=f.emergencia_cedula %}
+    {% include "portal/_campo.html" with c=f.emergencia_ocupacion %}
+    {% include "portal/_campo.html" with c=f.emergencia_correo %}
+    {% include "portal/_campo.html" with c=f.emergencia_direccion ancho=1 %}
+  </div>
+</section>
+
+<section class="tarjeta" id="beneficios">
+  <h2>2. Beneficios que solicita</h2>
+  <div class="campos">
+    {% include "portal/_campo.html" with c=beneficios_form.modalidad ancho=1 %}
+    {% include "portal/_campo.html" with c=beneficios_form.otros ancho=1 %}
+  </div>
+</section>
+
+{% if es_primera_vez %}
+<section class="tarjeta" id="bachillerato">
+  <h2>Educación media (bachillerato)</h2>
+  <div class="campos">
+    {% include "portal/_campo.html" with c=f.colegio ancho=1 %}
+    {% include "portal/_campo.html" with c=f.fecha_grado %}
+    {% include "portal/_campo.html" with c=f.icfes_puntaje %}
+    {% include "portal/_campo.html" with c=f.icfes_anio %}
+    {% include "portal/_campo.html" with c=f.promedio_once %}
+    {% include "portal/_campo.html" with c=f.puesto_once %}
+  </div>
+</section>
+{% endif %}
+
+<section class="tarjeta" id="programa">
+  <h2>Programa de educación superior</h2>
+  {{ programa_form.programa }}
+  <div class="campos buscador-programa"
+       data-url-instituciones="{% url 'portal:buscar_instituciones' %}"
+       data-url-programas="{% url 'portal:buscar_programas' %}"
+       data-institucion="{{ programa_form.instance.programa.institucion_id|default:'' }}">
+    <div class="buscador campo-ancho">
+      {% include "portal/_campo.html" with c=programa_form.institucion_texto %}
+      <ul class="resultados" id="resultados-institucion" role="listbox" hidden></ul>
+    </div>
+    <div class="buscador campo-ancho">
+      {% include "portal/_campo.html" with c=programa_form.programa_texto %}
+      <ul class="resultados" id="resultados-programa" role="listbox" hidden></ul>
+    </div>
+    {% include "portal/_campo.html" with c=programa_form.ciudad %}
+    {% include "portal/_campo.html" with c=programa_form.sede %}
+    {% include "portal/_campo.html" with c=programa_form.nivel %}
+    {% include "portal/_campo.html" with c=programa_form.modalidad %}
+    {% include "portal/_campo.html" with c=programa_form.horario %}
+    {% include "portal/_campo.html" with c=programa_form.snies %}
+    {% include "portal/_campo.html" with c=programa_form.semestre %}
+  </div>
+  {% if not es_primera_vez %}
+    <h3>Renovación o reintegro: semestre anterior</h3>
+    <div class="campos">
+      {% include "portal/_campo.html" with c=programa_form.continua_mismo_programa ancho=1 %}
+      {% include "portal/_campo.html" with c=programa_form.promedio %}
+      {% include "portal/_campo.html" with c=programa_form.materias_inscritas %}
+      {% include "portal/_campo.html" with c=programa_form.materias_aprobadas %}
+      {% include "portal/_campo.html" with c=programa_form.materias_perdidas %}
+    </div>
+    <p class="texto-suave">Debe coincidir con el certificado de notas que adjunta.</p>
+  {% endif %}
+</section>
+
+<section class="tarjeta" id="matricula">
+  <h2>Valor de la matrícula</h2>
+  <div class="campos">
+    {% include "portal/_campo.html" with c=f.valor_matricula %}
+    <div class="campo"><label>En letras</label><p class="en-letras" id="valor-letras">{{ valor_en_letras|default:"—" }}</p></div>
+  </div>
+  <p class="texto-suave">Valor del pago ordinario, igual al del recibo que adjunta.</p>
+</section>
+
+<section class="tarjeta" id="transporte">
+  <h2>Subsidio de transporte y giro</h2>
+  <div class="campos">
+    {% include "portal/_campo.html" with c=f.dias_clase ancho=1 %}
+    {% include "portal/_campo.html" with c=f.destino %}
+    {% include "portal/_campo.html" with c=f.nequi %}
+  </div>
+  <p class="texto-suave">Los días deben coincidir con el horario de clases que adjunta.</p>
+</section>
+
+<section class="tarjeta" id="declaraciones">
+  <h2>3. Declaraciones</h2>
+  <div class="campos">
+    {% for c in declaraciones_form %}{% include "portal/_campo.html" with c=c ancho=1 %}{% endfor %}
+  </div>
+</section>
+
+</fieldset>
+{% if editable %}
+  <div class="barra-guardar">
+    <button type="submit" class="boton-grande">Guardar formulario</button>
+  </div>
+{% endif %}
+</form>
+<script src="{% static 'js/solicitud.js' %}" defer></script>
+{% endblock %}

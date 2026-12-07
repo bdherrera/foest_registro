@@ -34,10 +34,11 @@
 </section>
 
 <section class="tarjeta">
-  <h2>Datos académicos <a class="enlace-editar" href="{% url 'portal:postulacion' postulacion.pk %}#academicos">Cambiar</a></h2>
+  <h2>Programa y formulario <a class="enlace-editar" href="{% url 'portal:solicitud' postulacion.pk %}">Cambiar</a></h2>
   {% if academicos %}
     <dl class="datos">
-      <dt>Institución y programa</dt><dd>{{ academicos.programa_texto|default:academicos.programa }}</dd>
+      <dt>Institución</dt><dd>{% if academicos.programa_id %}{{ academicos.programa.institucion }}{% else %}{{ academicos.institucion_texto|default:"—" }}{% endif %}</dd>
+      <dt>Programa</dt><dd>{% if academicos.programa_id %}{{ academicos.programa.nombre }}{% else %}{{ academicos.programa_texto|default:"—" }}{% endif %}</dd>
       <dt>Semestre</dt><dd>{{ academicos.semestre }}</dd>
       {% if academicos.promedio is not None %}<dt>Promedio</dt><dd>{{ academicos.promedio }}</dd>{% endif %}
       {% if academicos.materias_inscritas is not None %}<dt>Materias inscritas / perdidas</dt><dd>{{ academicos.materias_inscritas }} / {{ academicos.materias_perdidas|default:"0" }}</dd>{% endif %}

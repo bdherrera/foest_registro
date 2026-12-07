@@ -31,11 +31,13 @@
   </section>
 
   <section class="tarjeta" id="academicos">
-    <h2>2. Datos académicos</h2>
-    <form method="post" action="{% url 'portal:academicos' postulacion.pk %}" class="formulario-columnas">{% csrf_token %}
-      {{ academicos_form.as_p }}
-      <button type="submit">{% if academicos %}Actualizar datos académicos{% else %}Guardar datos académicos{% endif %}</button>
-    </form>
+    <h2>2. Formulario de solicitud (GE-F041)</h2>
+    {% if faltan_formulario %}
+      <div class="aviso"><span>Falta: {{ faltan_formulario|slice:":4"|join:", " }}{% if faltan_formulario|length > 4 %} y {{ faltan_formulario|length|add:"-4" }} más{% endif %}.</span></div>
+      <p><a class="boton" href="{% url 'portal:solicitud' postulacion.pk %}">Diligenciar el formulario</a></p>
+    {% else %}
+      <p>El formulario está completo. <a href="{% url 'portal:solicitud' postulacion.pk %}">Revisar o cambiar</a></p>
+    {% endif %}
   </section>
 {% endif %}
 
@@ -46,7 +48,7 @@
         <span>El <strong>formulario firmado</strong> se genera con sus datos: descárguelo, imprímalo, fírmelo y cárguelo escaneado o en foto.</span>
         <a class="boton boton-pequeno" href="{% url 'portal:formulario' postulacion.pk %}">Descargar formulario</a>
       {% else %}
-        <span>Complete los pasos 1 y 2 para descargar el formulario que debe firmar.</span>
+        <span>Complete los pasos 1 y 2 para descargar el formulario GE-F041 diligenciado que debe firmar.</span>
       {% endif %}
     </div>
   {% endif %}

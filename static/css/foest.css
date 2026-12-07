@@ -424,3 +424,39 @@ button[disabled] { opacity: .5; cursor: not-allowed; }
   .datos dd { margin-bottom: 8px; }
   .pasos { flex-direction: column; }
 }
+
+/* Formulario GE-F041 */
+.texto-claro { color: var(--blanco); }
+.solicitud fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.solicitud .tarjeta h3 { margin: 18px 0 8px; color: var(--azul); }
+.campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 18px; }
+.campo { display: flex; flex-direction: column; gap: 4px; }
+.campo > label { font-weight: 600; font-size: .92rem; }
+.campo input:not([type="checkbox"]):not([type="radio"]), .campo select { width: 100%; }
+.campo-ancho { grid-column: 1 / -1; }
+.campo-error input, .campo-error select { border-color: var(--error); }
+.campo .error { color: var(--error); font-weight: 600; }
+.campo [id$="_grupos_poblacionales"], .campo div[id] { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.campo div[id] > div label, .casilla { display: flex; gap: 8px; align-items: flex-start; font-weight: 500; }
+.casilla input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
+.sensible { margin-top: 14px; border: 2px dashed var(--borde); border-radius: var(--radio); padding: 10px 14px; }
+.sensible summary { cursor: pointer; font-weight: 700; color: var(--azul); }
+.buscador { position: relative; margin-bottom: 14px; }
+.buscador input { width: 100%; }
+.resultados { list-style: none; margin: 4px 0 0; padding: 0; border: 2px solid var(--borde); border-radius: var(--radio); max-height: 320px; overflow-y: auto; background: var(--blanco); }
+.resultados li { border-bottom: 1px solid var(--borde); padding: 0; }
+.resultados li.texto-suave { padding: 10px 12px; }
+.resultados button { all: unset; box-sizing: border-box; display: flex; flex-direction: column; width: 100%; padding: 8px 12px; cursor: pointer; }
+.resultados button:hover, .resultados button:focus { background: var(--fondo-suave); outline: 2px solid var(--azul); }
+.resultados small { color: var(--gris); }
+.en-letras { margin: 6px 0 0; font-style: italic; }
+.aviso-exito { border-left-color: var(--exito); background: #e6f6ec; }
+.barra-guardar { position: sticky; bottom: 0; padding: 12px 0; text-align: center; background: linear-gradient(transparent, rgba(23, 42, 138, .9) 40%); }
+.barra-guardar .boton-grande { margin: 0; }
+.datos-compactos { margin-bottom: 8px; }
+@media (max-width: 640px) {
+  .campos { grid-template-columns: 1fr; }
+}
+.aviso-faltantes { display: block; }
+.aviso-faltantes summary { cursor: pointer; }
+.aviso-faltantes p { margin: 6px 0 0; font-weight: 500; }

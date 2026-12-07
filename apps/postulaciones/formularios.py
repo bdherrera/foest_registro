@@ -2,10 +2,7 @@ import re
 
 from django import forms
 
-from apps.convocatorias.models import Tramite
 from apps.nucleo.models import Contacto
-
-from .models import DatosAcademicos
 
 
 class RadicadoForm(forms.Form):
@@ -54,47 +51,6 @@ def _telefono(valor: str, obligatorio: bool) -> str:
     if not 7 <= len(digitos) <= 10:
         raise forms.ValidationError("Escriba un número de 7 a 10 dígitos")
     return digitos
-
-
-class DatosAcademicosForm(forms.ModelForm):
-    class Meta:
-        model = DatosAcademicos
-        fields = [
-            "programa_texto",
-            "semestre",
-            "promedio",
-            "materias_inscritas",
-            "materias_perdidas",
-        ]
-        labels = {
-            "programa_texto": "Institución y programa",
-            "semestre": "Semestre que va a cursar",
-            "promedio": "Promedio del último semestre cursado (0 a 5)",
-            "materias_inscritas": "Materias inscritas en el último semestre",
-            "materias_perdidas": "Materias perdidas en el último semestre",
-        }
-        help_texts = {"programa_texto": "Por ejemplo: Universidad de Cundinamarca · Enfermería"}
-        widgets = {
-            "promedio": forms.NumberInput(attrs={"step": "0.01", "inputmode": "decimal"}),
-        }
-
-    def __init__(self, *args, tramite: str = Tramite.PRIMERA_VEZ, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.tramite = tramite
-        self.fields["programa_texto"].required = True
-        if tramite == Tramite.PRIMERA_VEZ:
-            # Primera vez: aún no hay semestre cursado con FOEST.
-            for campo in ("promedio", "materias_inscritas", "materias_perdidas"):
-                self.fields[campo].label += " (si ya estudió)"
-
-    def clean(self):
-        datos = super().clean()
-        if self.tramite != Tramite.PRIMERA_VEZ and datos.get("promedio") is None:
-            self.add_error("promedio", "En renovación y reintegro el promedio es obligatorio")
-        inscritas, perdidas = datos.get("materias_inscritas"), datos.get("materias_perdidas")
-        if inscritas is not None and perdidas is not None and perdidas > inscritas:
-            self.add_error("materias_perdidas", "No puede ser mayor que las inscritas")
-        return datos
 
 
 class ConfirmarEnvioForm(forms.Form):

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import vistas_portal
+from . import vistas_portal, vistas_solicitud
 
 app_name = "portal"
 
@@ -9,7 +9,9 @@ urlpatterns = [
     path("mis-datos/", vistas_portal.mis_datos, name="mis_datos"),
     path("postulaciones/nueva/", vistas_portal.nueva, name="nueva"),
     path("postulaciones/<uuid:pk>/", vistas_portal.postulacion, name="postulacion"),
-    path("postulaciones/<uuid:pk>/academicos/", vistas_portal.academicos, name="academicos"),
+    path("postulaciones/<uuid:pk>/solicitud/", vistas_solicitud.solicitud, name="solicitud"),
+    path("programas/", vistas_solicitud.buscar_programas, name="buscar_programas"),
+    path("instituciones/", vistas_solicitud.buscar_instituciones, name="buscar_instituciones"),
     path("postulaciones/<uuid:pk>/formulario.pdf", vistas_portal.formulario, name="formulario"),
     path("postulaciones/<uuid:pk>/resumen/", vistas_portal.resumen, name="resumen"),
     path("postulaciones/<uuid:pk>/enviar/", vistas_portal.enviar, name="enviar"),

@@ -1,7 +1,6 @@
 """Portal del beneficiario: iniciar la postulación, cargar soportes y enviarla."""
 
 import datetime
-from decimal import Decimal
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -10,11 +9,11 @@ from django.utils import timezone
 
 from apps.nucleo.models import Persona, RegistroAuditoria
 from apps.postulaciones.models import (
-    DatosAcademicos,
     EstadoDocumento,
     EstadoPostulacion,
     Postulacion,
 )
+from tests.conftest import completar_formulario
 
 PDF = b"%PDF-1.4 prueba"
 pytestmark = pytest.mark.django_db
@@ -33,11 +32,9 @@ def _iniciar(cliente) -> Postulacion:
     return postulacion
 
 
-ACADEMICOS = {"programa_texto": "Universidad Ficticia · Derecho", "semestre": "3"}
-
-
-def _academicos(cliente, postulacion, datos=ACADEMICOS):
-    return cliente.post(reverse("portal:academicos", args=[postulacion.pk]), datos)
+def _academicos(cliente, postulacion, datos=None):
+    """Completa el formulario GE-F041 (antes eran solo los datos académicos)."""
+    completar_formulario(postulacion)
 
 
 def _enviar(cliente, postulacion, declaro=True):
@@ -286,25 +283,10 @@ def test_resumen_muestra_todo_lo_que_se_envia(sesion):
     postulacion = _iniciar(sesion)
     _academicos(sesion, postulacion)
     resumen = sesion.get(reverse("portal:resumen", args=[postulacion.pk])).content.decode()
-    assert "Universidad Ficticia · Derecho" in resumen
+    assert "UNIVERSIDAD FICTICIA" in resumen
+    assert "DERECHO" in resumen
     assert "3000000001" in resumen
     assert "Faltan 6 documentos obligatorios" in resumen
-
-
-def test_renovacion_exige_promedio(sesion, postulacion):
-    postulacion.tramite = "renovacion"
-    postulacion.save()
-    postulacion.datos_academicos.delete()
-    _academicos(sesion, postulacion)
-    assert not DatosAcademicos.objects.filter(postulacion=postulacion).exists()
-    _academicos(sesion, postulacion, {**ACADEMICOS, "promedio": "4.3"})
-    assert DatosAcademicos.objects.get(postulacion=postulacion).promedio == Decimal("4.30")
-
-
-def test_datos_academicos_no_cambian_despues_de_enviar(sesion):
-    postulacion = _enviada(sesion)
-    _academicos(sesion, postulacion, {**ACADEMICOS, "semestre": "9"})
-    assert postulacion.datos_academicos.semestre == 3
 
 
 def test_el_menu_tiene_mis_datos(sesion):

@@ -1,0 +1,247 @@
+"""Formularios del GE-F041 en línea. Se pueden guardar a medias; lo obligatorio se exige al
+enviar (``formulario.faltantes``)."""
+
+from __future__ import annotations
+
+import re
+
+from django import forms
+
+from apps.catalogos.models import DestinoTransporte, NivelFormacion, Programa
+
+from .formulario import OTROS_SUBSIDIOS
+from .models import (
+    DECLARACIONES,
+    DIAS_SEMANA,
+    GRUPOS_POBLACIONALES,
+    OTROS_APOYOS,
+    DatosAcademicos,
+    FormularioSolicitud,
+    ModalidadBeneficio,
+    NivelEstudio,
+)
+
+SI_NO = [("", "—"), ("si", "Sí"), ("no", "No")]
+NIVEL_SNIES = {
+    NivelFormacion.TECNICO: NivelEstudio.TECNICO,
+    NivelFormacion.TECNOLOGO: NivelEstudio.TECNOLOGICO,
+    NivelFormacion.PROFESIONAL: NivelEstudio.PREGRADO,
+    NivelFormacion.POSGRADO: NivelEstudio.POSGRADO,
+}
+
+
+def _si_no(valor):
+    return {"si": True, "no": False}.get(valor)
+
+
+def _telefono(valor: str) -> str:
+    digitos = re.sub(r"\D", "", valor or "")
+    if digitos and not 7 <= len(digitos) <= 10:
+        raise forms.ValidationError("Escriba un número de 7 a 10 dígitos")
+    return digitos
+
+
+def destinos_vigentes(periodo: str):
+    """El valor más reciente de cada destino, vigente para el periodo."""
+    vistos, ids = set(), []
+    for d in DestinoTransporte.objects.filter(vigente_desde__lte=periodo).order_by(
+        "nombre", "-vigente_desde"
+    ):
+        if d.nombre not in vistos:
+            vistos.add(d.nombre)
+            ids.append(d.pk)
+    return DestinoTransporte.objects.filter(pk__in=ids).order_by("nombre")
+
+
+class SolicitudForm(forms.ModelForm):
+    trabaja = forms.TypedChoiceField(
+        label="¿Trabaja actualmente?",
+        choices=SI_NO,
+        coerce=_si_no,
+        required=False,
+        empty_value=None,
+    )
+    grupos_poblacionales = forms.MultipleChoiceField(
+        label="¿Pertenece a alguno de estos grupos? (opcional)",
+        choices=GRUPOS_POBLACIONALES,
+        widget=forms.CheckboxSelectMultiple,
+        required=False,
+    )
+    otros_apoyos = forms.MultipleChoiceField(
+        label="¿Recibe alguno de estos subsidios, incentivos o apoyos?",
+        choices=OTROS_APOYOS,
+        widget=forms.CheckboxSelectMultiple,
+        required=False,
+    )
+    dias_clase = forms.MultipleChoiceField(
+        label="Días que asiste a clases",
+        choices=DIAS_SEMANA,
+        widget=forms.CheckboxSelectMultiple,
+        required=False,
+    )
+
+    class Meta:
+        model = FormularioSolicitud
+        fields = [
+            c.name
+            for c in FormularioSolicitud._meta.fields
+            if c.editable and c.name not in ("id", "postulacion", "declaraciones")
+        ]
+        widgets = {
+            "sisben_fecha_encuesta": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "fecha_grado": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "emergencia_telefono": forms.TextInput(attrs={"inputmode": "tel"}),
+            "nequi": forms.TextInput(attrs={"inputmode": "tel"}),
+            "valor_matricula": forms.NumberInput(attrs={"inputmode": "numeric", "step": "1"}),
+            "promedio_once": forms.NumberInput(attrs={"step": "0.01"}),
+        }
+        labels = {"autoriza_datos_sensibles": ""}
+
+    def __init__(self, *args, periodo: str = "", **kwargs):
+        super().__init__(*args, **kwargs)
+        for campo in self.fields.values():
+            campo.required = False
+        if self.instance.pk:
+            self.initial["trabaja"] = {True: "si", False: "no"}.get(self.instance.trabaja, "")
+        self.fields["destino"].queryset = destinos_vigentes(periodo)
+        self.fields["autoriza_datos_sensibles"].label = (
+            "Autorizo de manera expresa el tratamiento de este dato sensible para fines "
+            "estadísticos y de enfoque diferencial del FOEST (Ley 1581 de 2012, art. 6). "
+            "No es obligatorio responder."
+        )
+        self.fields[
+            "nequi"
+        ].help_text = "No lo cambie hasta recibir los giros. Debe estar a su nombre."
+
+    def clean_emergencia_telefono(self):
+        return _telefono(self.cleaned_data["emergencia_telefono"])
+
+    def clean_nequi(self):
+        return _telefono(self.cleaned_data["nequi"])
+
+    def clean_sisben_categoria(self):
+        return (self.cleaned_data["sisben_categoria"] or "").strip().upper()
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("grupos_poblacionales") and not datos.get("autoriza_datos_sensibles"):
+            self.add_error(
+                "autoriza_datos_sensibles",
+                "Para registrar el grupo poblacional marque la autorización, o deje el grupo "
+                "sin marcar",
+            )
+        if not datos.get("grupos_poblacionales"):
+            datos["autoriza_datos_sensibles"] = False
+            datos["grupo_otro"] = ""
+        if datos.get("trabaja") is False:
+            datos.update(sector_laboral="", empresa="", cargo="")
+        return datos
+
+
+class ProgramaForm(forms.ModelForm):
+    programa = forms.ModelChoiceField(
+        queryset=Programa.objects.filter(activo=True), required=False, widget=forms.HiddenInput
+    )
+    continua_mismo_programa = forms.TypedChoiceField(
+        label="¿Continúa con el mismo programa e institución del semestre anterior?",
+        choices=SI_NO,
+        coerce=_si_no,
+        required=False,
+        empty_value=None,
+    )
+
+    class Meta:
+        model = DatosAcademicos
+        fields = [
+            "programa",
+            "institucion_texto",
+            "programa_texto",
+            "ciudad",
+            "sede",
+            "nivel",
+            "modalidad",
+            "horario",
+            "snies",
+            "semestre",
+            "continua_mismo_programa",
+            "promedio",
+            "materias_inscritas",
+            "materias_aprobadas",
+            "materias_perdidas",
+        ]
+        labels = {
+            "institucion_texto": "Institución de educación superior",
+            "programa_texto": "Programa (carrera)",
+            "semestre": "Semestre que ingresa",
+            "promedio": "Promedio del semestre anterior (0 a 5)",
+            "materias_inscritas": "N.º de materias inscritas",
+            "materias_aprobadas": "Aprobadas",
+            "materias_perdidas": "Perdidas",
+        }
+        widgets = {
+            "promedio": forms.NumberInput(attrs={"step": "0.01", "inputmode": "decimal"}),
+            "snies": forms.TextInput(attrs={"readonly": True, "tabindex": "-1"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            valor = self.instance.continua_mismo_programa
+            self.initial["continua_mismo_programa"] = {True: "si", False: "no"}.get(valor, "")
+        self.fields[
+            "institucion_texto"
+        ].help_text = "Escriba parte del nombre y elíjala de la lista del SNIES."
+        self.fields[
+            "programa_texto"
+        ].help_text = "Elija el programa de la lista. Si no aparece, comuníquese con FOEST."
+        for nombre, lista in (
+            ("institucion_texto", "resultados-institucion"),
+            ("programa_texto", "resultados-programa"),
+        ):
+            self.fields[nombre].widget.attrs.update(
+                {"autocomplete": "off", "aria-controls": lista, "aria-autocomplete": "list"}
+            )
+
+    def clean(self):
+        datos = super().clean()
+        # Institución y programa solo del catálogo SNIES: el texto se copia del registro.
+        programa = datos.get("programa")
+        if programa:
+            datos["institucion_texto"] = programa.institucion.nombre_oficial[:200]
+            datos["programa_texto"] = programa.nombre[:200]
+            datos["snies"] = programa.snies
+        else:
+            if datos.get("programa_texto"):
+                self.add_error("programa_texto", "Elija el programa de la lista del SNIES.")
+            datos["snies"] = ""
+        inscritas = datos.get("materias_inscritas")
+        for campo in ("materias_aprobadas", "materias_perdidas"):
+            valor = datos.get(campo)
+            if inscritas is not None and valor is not None and valor > inscritas:
+                self.add_error(campo, "No puede ser mayor que las inscritas")
+        return datos
+
+
+class BeneficiosForm(forms.Form):
+    modalidad = forms.ChoiceField(
+        label="Incentivo especial o línea de formación (elija una)",
+        choices=[("", "Ninguno")] + list(ModalidadBeneficio.choices),
+        widget=forms.RadioSelect,
+        required=False,
+    )
+    otros = forms.MultipleChoiceField(
+        label="Otros subsidios y apoyos",
+        choices=OTROS_SUBSIDIOS,
+        widget=forms.CheckboxSelectMultiple,
+        required=False,
+    )
+
+
+class DeclaracionesForm(forms.Form):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for i, texto in enumerate(DECLARACIONES, start=1):
+            self.fields[f"d{i}"] = forms.BooleanField(label=f"{i}. {texto}", required=False)
+
+    def como_lista(self) -> list[bool]:
+        return [bool(self.cleaned_data.get(f"d{i}")) for i in range(1, len(DECLARACIONES) + 1)]

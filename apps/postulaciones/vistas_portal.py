@@ -15,6 +15,7 @@ from apps.convocatorias.models import Convocatoria, EstadoConvocatoria, TipoBene
 from apps.nucleo.estados import TransicionNoPermitida
 from apps.nucleo.models import RegistroAuditoria
 
+from . import formulario as formulario_ge
 from . import formulario_pdf, servicios
 from .estados import (
     convocatoria_abierta,
@@ -23,7 +24,7 @@ from .estados import (
     maquina_documento,
     maquina_postulacion,
 )
-from .formularios import ConfirmarEnvioForm, ContactoForm, DatosAcademicosForm, RadicadoForm
+from .formularios import ConfirmarEnvioForm, ContactoForm, RadicadoForm
 from .models import (
     Archivo,
     DatosAcademicos,
@@ -141,9 +142,7 @@ def postulacion(request: HttpRequest, pk) -> HttpResponse:
             "postulacion": postulacion,
             "pasos": _pasos(postulacion, academicos, len(cargados), len(obligatorios)),
             "academicos": academicos,
-            "academicos_form": DatosAcademicosForm(
-                instance=academicos, tramite=postulacion.tramite
-            ),
+            "faltan_formulario": formulario_ge.faltantes(postulacion),
             "filas": filas,
             "total_obligatorios": len(obligatorios),
             "total_cargados": len(cargados),
@@ -279,7 +278,11 @@ def _pasos(postulacion, academicos, cargados: int, obligatorios: int) -> list[di
     contacto = postulacion.persona.contactos.exists()
     return [
         {"nombre": "Mis datos", "hecho": contacto, "url": "#mis-datos"},
-        {"nombre": "Datos académicos", "hecho": academicos is not None, "url": "#academicos"},
+        {
+            "nombre": "Formulario de solicitud",
+            "hecho": not formulario_ge.faltantes(postulacion),
+            "url": reverse("portal:solicitud", args=[postulacion.pk]),
+        },
         {
             "nombre": f"Documentos ({cargados}/{obligatorios})",
             "hecho": obligatorios > 0 and cargados >= obligatorios,
@@ -339,31 +342,6 @@ def mis_datos(request: HttpRequest) -> HttpResponse:
         "portal/mis_datos.html",
         {"persona": persona, "form": form, "volver": request.GET.get("volver", "")},
     )
-
-
-@persona_requerida
-@require_POST
-def academicos(request: HttpRequest, pk) -> HttpResponse:
-    postulacion = _mi_postulacion(request, pk)
-    if postulacion.estado != P.BORRADOR:
-        messages.error(request, "Los datos académicos ya no se pueden cambiar")
-        return redirect("portal:postulacion", pk=pk)
-    actuales = _academicos(postulacion)
-    form = DatosAcademicosForm(request.POST, instance=actuales, tramite=postulacion.tramite)
-    if not form.is_valid():
-        errores = "; ".join(
-            f"{form.fields[c].label}: {e[0]}" if c in form.fields else e[0]
-            for c, e in form.errors.items()
-        )
-        messages.error(request, f"Revise los datos académicos. {errores}")
-        return redirect(f"{reverse('portal:postulacion', args=[pk])}#academicos")
-    antes = {c: str(getattr(actuales, c) or "") for c in form.Meta.fields} if actuales else {}
-    datos = form.save(commit=False)
-    datos.postulacion = postulacion
-    datos.save()
-    _auditar(request, "datos_academicos.guardar", datos, antes, _como_dict(form))
-    messages.success(request, "Datos académicos guardados")
-    return redirect(f"{reverse('portal:postulacion', args=[pk])}#documentos")
 
 
 @persona_requerida
