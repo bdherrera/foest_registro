@@ -1,0 +1,103 @@
+"""Portal del beneficiario: iniciar la postulación, cargar soportes y enviarla."""
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
+
+from apps.nucleo.models import Persona
+from apps.postulaciones.models import EstadoDocumento, EstadoPostulacion, Postulacion
+
+PDF = b"%PDF-1.4 prueba"
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def sesion(client, persona, beneficiario, convocatoria, requisitos):
+    client.force_login(beneficiario)
+    return client
+
+
+def _iniciar(cliente) -> Postulacion:
+    respuesta = cliente.post(reverse("portal:nueva"), {"beneficios": ["matricula"]})
+    postulacion = Postulacion.objects.get()
+    assert respuesta.url == reverse("portal:postulacion", args=[postulacion.pk])
+    return postulacion
+
+
+def _cargar(cliente, documento, contenido=PDF, nombre="soporte.pdf"):
+    return cliente.post(
+        reverse("portal:cargar", args=[documento.pk]),
+        {"archivo": SimpleUploadedFile(nombre, contenido)},
+    )
+
+
+def test_inicio_ofrece_iniciar_la_postulacion(sesion, convocatoria):
+    contenido = sesion.get(reverse("portal:inicio")).content.decode()
+    assert f"Postúlate a FOEST {convocatoria.periodo}" in contenido
+    assert reverse("portal:nueva") in contenido
+
+
+def test_iniciar_crea_la_checklist_y_muestra_el_formulario_de_cargue(sesion):
+    postulacion = _iniciar(sesion)
+    assert postulacion.documentos.count() == 6
+    contenido = sesion.get(reverse("portal:postulacion", args=[postulacion.pk])).content.decode()
+    assert 'type="file"' in contenido
+    assert "Enviar postulación" in contenido
+
+
+def test_cargar_un_documento(sesion):
+    postulacion = _iniciar(sesion)
+    documento = postulacion.documentos.first()
+    _cargar(sesion, documento)
+    documento.refresh_from_db()
+    assert documento.estado == EstadoDocumento.EN_REVISION
+    assert documento.archivo is not None
+    respuesta = sesion.get(reverse("portal:ver_archivo", args=[documento.archivo_id]))
+    assert respuesta.status_code == 200
+    assert respuesta["Content-Disposition"].startswith("inline")
+
+
+def test_rechaza_archivos_que_no_son_pdf_ni_imagen(sesion):
+    postulacion = _iniciar(sesion)
+    documento = postulacion.documentos.first()
+    respuesta = _cargar(sesion, documento, b"MZ ejecutable", "virus.pdf")
+    documento.refresh_from_db()
+    assert documento.archivo is None
+    mensajes = [str(m) for m in respuesta.wsgi_request._messages]
+    assert "Solo se aceptan archivos PDF, JPG o PNG" in mensajes
+
+
+def test_no_envia_si_faltan_documentos(sesion):
+    postulacion = _iniciar(sesion)
+    sesion.post(reverse("portal:enviar", args=[postulacion.pk]))
+    postulacion.refresh_from_db()
+    assert postulacion.estado == EstadoPostulacion.BORRADOR
+
+
+def test_envia_con_todos_los_documentos_y_ya_no_permite_cargar(sesion):
+    postulacion = _iniciar(sesion)
+    for documento in postulacion.documentos.all():
+        _cargar(sesion, documento)
+    sesion.post(reverse("portal:enviar", args=[postulacion.pk]))
+    postulacion.refresh_from_db()
+    assert postulacion.estado == EstadoPostulacion.PRESENTADA
+    contenido = sesion.get(reverse("portal:postulacion", args=[postulacion.pk])).content.decode()
+    assert 'type="file"' not in contenido
+
+
+def test_otra_persona_no_ve_ni_carga_lo_ajeno(sesion, client, otro_beneficiario):
+    postulacion = _iniciar(sesion)
+    documento = postulacion.documentos.first()
+    _cargar(sesion, documento)
+    documento.refresh_from_db()
+    Persona.objects.create(
+        tipo_documento="CC",
+        numero_documento="1000000009",
+        nombres="Otra",
+        apellidos="Persona",
+        usuario=otro_beneficiario,
+    )
+    client.force_login(otro_beneficiario)
+    assert client.get(reverse("portal:postulacion", args=[postulacion.pk])).status_code == 404
+    assert client.get(reverse("portal:ver_archivo", args=[documento.archivo_id])).status_code == 404
+    assert _cargar(client, postulacion.documentos.last()).status_code == 404

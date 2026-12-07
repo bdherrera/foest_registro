@@ -210,12 +210,29 @@ class Command(BaseCommand):
             maquina_postulacion.transicionar(postulacion, EstadoPostulacion.PRESENTADA, estudiante)
             maquina_postulacion.transicionar(postulacion, EstadoPostulacion.EN_REVISION, revisor)
 
+        # Aspirante sin postulación: sirve para probar el cargue de documentos desde el portal.
+        aspirante = _usuario("aspirante@foest.local", roles.BENEFICIARIO)
+        Persona.objects.get_or_create(
+            tipo_documento="CC",
+            numero_documento="1000000002",
+            defaults={
+                "nombres": "Andrés",
+                "apellidos": "Demo Ficticio",
+                "fecha_nacimiento": datetime.date(2005, 8, 15),
+                "fecha_expedicion": datetime.date(2023, 8, 20),
+                "usuario": aspirante,
+            },
+        )
+
         self.stdout.write(self.style.SUCCESS("Datos de prueba listos."))
         self.stdout.write(
             f"Gestor:   http://localhost:8000/gestor/  revisor@foest.local / {CLAVE_DEMO}"
         )
         self.stdout.write(
             "Portal:   http://localhost:8000/ingreso/  estudiante@foest.local (código en los logs)"
+        )
+        self.stdout.write(
+            "Cargue:   http://localhost:8000/ingreso/  aspirante@foest.local (sin postulación aún)"
         )
         self.stdout.write("Administración: cree un superusuario con createsuperuser")
 

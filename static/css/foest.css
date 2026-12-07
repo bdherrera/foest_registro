@@ -318,3 +318,36 @@ tbody tr:hover { background: #fff8d1; }
 .portada-aviso { background: var(--blanco); color: var(--tinta); padding: 6px 14px; border-radius: 4px; margin-top: 18px; font-size: .92rem; }
 .portada-personal { margin-top: 28px; }
 .portada-personal a { color: var(--blanco); font-weight: 500; font-size: .85rem; }
+
+/* Portal del beneficiario */
+.titulo-seccion { margin-top: 28px; font-size: 1.2rem; }
+.opciones { border: 0; padding: 0; margin: 12px 0; }
+.opciones legend { font-weight: 700; margin-bottom: 6px; }
+.opcion { display: inline-flex; align-items: center; gap: 6px; margin: 0 18px 0 0; font-weight: 600; font-size: 1rem; }
+.opcion input { width: 18px; height: 18px; accent-color: var(--azul); }
+.boton-pequeno { margin: 0; padding: 6px 16px; font-size: .88rem; }
+.boton-secundario { background: var(--fondo-suave); color: var(--azul); box-shadow: 0 3px 0 var(--borde); }
+.progreso { height: 12px; background: var(--fondo-suave); border-radius: 999px; overflow: hidden; border: 1px solid var(--borde); }
+.progreso-barra { height: 100%; background: linear-gradient(90deg, var(--azul), var(--azul-claro)); border-radius: 999px; }
+.documentos { list-style: none; padding: 0; margin: 18px 0 0; }
+.documento {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 16px; border: 2px solid var(--borde); border-left: 6px solid var(--borde); border-radius: 10px;
+}
+.documento + .documento { margin-top: 10px; }
+.documento-pendiente { border-left-color: var(--amarillo); }
+.documento-en_revision, .documento-reutilizado { border-left-color: var(--azul); }
+.documento-cumple { border-left-color: var(--exito); }
+.documento-subsanable { border-left-color: var(--alerta); background: #fffaf0; }
+.documento-no_cumple { border-left-color: var(--error); }
+.documento-info { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex: 1 1 320px; }
+.documento-info small { flex-basis: 100%; }
+.observacion { color: var(--alerta); font-weight: 600; }
+.documento-cargue { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; }
+.documento-cargue input[type="file"] { font: inherit; font-size: .85rem; max-width: 260px; }
+.enviar { margin-top: 24px; text-align: center; }
+.visualmente-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.documento-cargue input[type="file"]::file-selector-button {
+  font: inherit; font-weight: 700; color: var(--azul); background: var(--fondo-suave);
+  border: 2px solid var(--borde); border-radius: 999px; padding: 4px 12px; margin-right: 8px; cursor: pointer;
+}
