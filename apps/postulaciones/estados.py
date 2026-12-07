@@ -5,7 +5,13 @@ from django.utils import timezone
 from apps.nucleo import roles
 from apps.nucleo.estados import MaquinaEstados, transicion
 
-from .models import DocumentoRequerido, EstadoDocumento, EstadoPostulacion, Postulacion
+from .models import (
+    DatosAcademicos,
+    DocumentoRequerido,
+    EstadoDocumento,
+    EstadoPostulacion,
+    Postulacion,
+)
 
 P = EstadoPostulacion
 D = EstadoDocumento
@@ -34,6 +40,15 @@ def documentos_completos(postulacion: Postulacion) -> str | None:
     faltan = _obligatorios(postulacion).exclude(estado__in=DOCUMENTO_ENTREGADO).count()
     if faltan:
         return f"Faltan {faltan} documentos obligatorios"
+    return None
+
+
+def datos_completos(postulacion: Postulacion) -> str | None:
+    """Antes de enviar: datos de contacto y datos académicos diligenciados."""
+    if not postulacion.persona.contactos.exists():
+        return "Faltan sus datos de contacto (Mis datos)"
+    if not DatosAcademicos.objects.filter(postulacion=postulacion).exists():
+        return "Faltan los datos académicos de la postulación"
     return None
 
 
@@ -77,7 +92,7 @@ maquina_postulacion = MaquinaEstados(
             P.BORRADOR,
             P.PRESENTADA,
             dueno=True,
-            condiciones=[convocatoria_abierta, documentos_completos],
+            condiciones=[convocatoria_abierta, datos_completos, documentos_completos],
             efectos=[marcar_presentacion],
         ),
         transicion(P.PRESENTADA, P.EN_REVISION, roles=REVISION),

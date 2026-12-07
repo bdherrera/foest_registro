@@ -15,6 +15,7 @@
     {% if user.is_authenticated %}
       <nav class="navegacion" aria-label="Principal">
         {% if url_postulaciones %}<a class="boton boton-nav" href="{{ url_postulaciones }}">Postulaciones</a>{% endif %}
+        {% if url_mis_datos %}<a class="boton boton-nav boton-claro" href="{{ url_mis_datos }}">Mis datos</a>{% endif %}
         <form method="post" action="{% url 'acceso:salir' %}">{% csrf_token %}<button type="submit" class="boton-claro">Salir</button></form>
       </nav>
     {% endif %}

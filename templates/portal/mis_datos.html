@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block titulo %}Mis datos · FOEST{% endblock %}
+{% block contenido %}
+<p>{% if volver %}<a href="{% url 'portal:postulacion' volver %}">← Volver a la postulación</a>{% else %}<a href="{% url 'portal:inicio' %}">← Mis postulaciones</a>{% endif %}</p>
+<h1 class="titulo-franja">Mis datos</h1>
+
+<section class="tarjeta">
+  <h2>Identificación</h2>
+  <dl class="datos">
+    <dt>Nombre</dt><dd>{{ persona.nombres }} {{ persona.apellidos }}</dd>
+    <dt>Documento</dt><dd>{{ persona.get_tipo_documento_display }} {{ persona.numero_documento }}</dd>
+    {% if persona.fecha_nacimiento %}<dt>Fecha de nacimiento</dt><dd>{{ persona.fecha_nacimiento|date:"d/m/Y" }}</dd>{% endif %}
+  </dl>
+  <p class="texto-suave">Si su nombre o documento están mal o cambiaron (por ejemplo, de tarjeta de identidad a cédula), escriba a FOEST: por seguridad solo el personal puede corregirlos.</p>
+</section>
+
+<section class="tarjeta">
+  <h2>Contacto</h2>
+  <form method="post" class="formulario-columnas">{% csrf_token %}
+    <input type="hidden" name="volver" value="{{ volver }}">
+    {{ form.as_p }}
+    <button type="submit">Guardar mis datos</button>
+  </form>
+</section>
+{% endblock %}
