@@ -40,7 +40,16 @@
 {% endif %}
 
 <div class="tarjeta" id="documentos">
-  {% if en_borrador %}<h2>3. Documentos</h2>{% endif %}
+  {% if en_borrador %}<h2>3. Documentos</h2>
+    <div class="aviso aviso-formulario">
+      {% if pasos.0.hecho and pasos.1.hecho %}
+        <span>El <strong>formulario firmado</strong> se genera con sus datos: descárguelo, imprímalo, fírmelo y cárguelo escaneado o en foto.</span>
+        <a class="boton boton-pequeno" href="{% url 'portal:formulario' postulacion.pk %}">Descargar formulario</a>
+      {% else %}
+        <span>Complete los pasos 1 y 2 para descargar el formulario que debe firmar.</span>
+      {% endif %}
+    </div>
+  {% endif %}
   {% if en_borrador %}
     <div class="progreso" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total_obligatorios }}" aria-valuenow="{{ total_cargados }}" aria-label="Documentos obligatorios cargados">
       <div class="progreso-barra" style="width: {% widthratio total_cargados total_obligatorios 100 %}%"></div>

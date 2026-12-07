@@ -15,7 +15,7 @@ from apps.convocatorias.models import Convocatoria, EstadoConvocatoria, TipoBene
 from apps.nucleo.estados import TransicionNoPermitida
 from apps.nucleo.models import RegistroAuditoria
 
-from . import servicios
+from . import formulario_pdf, servicios
 from .estados import (
     convocatoria_abierta,
     datos_completos,
@@ -398,3 +398,21 @@ def resumen(request: HttpRequest, pk) -> HttpResponse:
             "form": ConfirmarEnvioForm(),
         },
     )
+
+
+@persona_requerida
+@require_GET
+def formulario(request: HttpRequest, pk) -> HttpResponse:
+    """Formulario en PDF con los datos registrados, para imprimir y firmar."""
+    postulacion = _mi_postulacion(request, pk)
+    faltan = datos_completos(postulacion)
+    if faltan:
+        messages.error(request, f"Para descargar el formulario: {faltan.lower()}")
+        return redirect("portal:postulacion", pk=pk)
+    contenido = formulario_pdf.generar(postulacion)
+    _auditar(request, "formulario.descargar", postulacion, {}, {})
+    respuesta = HttpResponse(contenido, content_type="application/pdf")
+    nombre = f"formulario-foest-{postulacion.convocatoria.periodo}.pdf"
+    respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+    respuesta["Cache-Control"] = "private, no-store"
+    return respuesta

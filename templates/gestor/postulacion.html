@@ -7,7 +7,8 @@
   <p>
     {{ postulacion.convocatoria.periodo }} · {{ postulacion.get_tramite_display }} · {{ postulacion.regimen }} ·
     <span class="etiqueta etiqueta-{{ postulacion.estado }}">{{ postulacion.get_estado_display }}</span> ·
-    Radicado: {{ postulacion.numero_radicado|default:"sin registrar" }}
+    Radicado: {{ postulacion.numero_radicado|default:"sin registrar" }} ·
+    Código del formulario: <strong>{{ postulacion.codigo_formulario }}</strong>
   </p>
 </div>
 
