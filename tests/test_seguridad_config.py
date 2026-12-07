@@ -9,7 +9,9 @@ import pytest
 def prod(monkeypatch):
     monkeypatch.setenv("DJANGO_SECRET_KEY", "x")
     monkeypatch.setenv("DATABASE_URL", "sqlite://:memory:")
-    return importlib.import_module("config.settings.prod")
+    monkeypatch.setenv("CLAMAV_HOST", "antivirus")
+    importlib.reload(importlib.import_module("config.settings.base"))
+    return importlib.reload(importlib.import_module("config.settings.prod"))
 
 
 def test_produccion_sin_debug_y_con_https(prod):
@@ -26,3 +28,12 @@ def test_archivos_privados_con_enlaces_de_corta_duracion(prod):
     assert opciones["querystring_auth"] is True
     assert opciones["querystring_expire"] <= 300
     assert opciones["file_overwrite"] is False
+
+
+def test_produccion_exige_antivirus(prod, monkeypatch):
+    from django.core.exceptions import ImproperlyConfigured
+
+    monkeypatch.setenv("CLAMAV_HOST", "")
+    importlib.reload(importlib.import_module("config.settings.base"))
+    with pytest.raises(ImproperlyConfigured, match="CLAMAV_HOST"):
+        importlib.reload(importlib.import_module("config.settings.prod"))

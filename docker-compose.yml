@@ -52,6 +52,14 @@ services:
   redis:
     image: redis:7-alpine
 
+  # Antivirus de los soportes. Opcional en local (tarda unos minutos en bajar las firmas y usa
+  # ~1,5 GB de RAM): docker compose --profile antivirus up, con CLAMAV_HOST=antivirus en .env.
+  antivirus:
+    image: clamav/clamav:stable
+    profiles: ["antivirus"]
+    volumes:
+      - clamav:/var/lib/clamav
+
   # MinIO dejó de publicar sus imágenes en Docker Hub (sept. 2026); se usan las de Chainguard.
   minio:
     image: cgr.dev/chainguard/minio:latest
@@ -79,5 +87,6 @@ services:
       BUCKET: ${AWS_STORAGE_BUCKET_NAME:-foest-documentos}
 
 volumes:
+  clamav:
   pgdata:
   miniodata:

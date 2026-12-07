@@ -45,7 +45,7 @@
     <div class="progreso" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total_obligatorios }}" aria-valuenow="{{ total_cargados }}" aria-label="Documentos obligatorios cargados">
       <div class="progreso-barra" style="width: {% widthratio total_cargados total_obligatorios 100 %}%"></div>
     </div>
-    <p class="texto-suave">{{ total_cargados }} de {{ total_obligatorios }} documentos obligatorios cargados. Formatos: PDF, JPG o PNG de hasta 10 MB. Debe conservar el documento físico de todo lo que cargue.</p>
+    <p class="texto-suave">{{ total_cargados }} de {{ total_obligatorios }} documentos obligatorios cargados. Cargue un PDF, o una o varias fotos del documento (por ejemplo, la cédula por ambas caras): las fotos se unen en un solo PDF. Hasta 10 MB. Debe conservar el documento físico de todo lo que cargue.</p>
   {% elif en_subsanacion %}
     <div class="aviso"><span>FOEST le pidió corregir los documentos marcados como <strong>Subsanable</strong>. Cárguelos de nuevo y luego envíe las correcciones.</span></div>
   {% else %}
@@ -66,7 +66,7 @@
         {% if puede_cargar %}
           <form method="post" enctype="multipart/form-data" action="{% url 'portal:cargar' d.pk %}" class="documento-cargue">{% csrf_token %}
             <label for="archivo-{{ d.pk }}" class="visualmente-oculto">Archivo para {{ d.requisito.tipo_documento }}</label>
-            <input type="file" id="archivo-{{ d.pk }}" name="archivo" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required>
+            <input type="file" id="archivo-{{ d.pk }}" name="archivo" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple required>
             <button type="submit" class="boton-pequeno">{% if d.archivo %}Reemplazar{% else %}Cargar{% endif %}</button>
           </form>
         {% elif en_borrador and d.estado == "reutilizado" %}

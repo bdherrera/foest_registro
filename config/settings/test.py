@@ -15,3 +15,4 @@ STORAGES = {
 }
 CELERY_TASK_ALWAYS_EAGER = True
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+CLAMAV_HOST = ""  # las pruebas del antivirus usan un servidor falso

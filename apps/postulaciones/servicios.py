@@ -8,6 +8,7 @@ import hashlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.utils import timezone
@@ -17,6 +18,7 @@ from apps.nucleo import roles
 from apps.nucleo.estados import TransicionNoPermitida
 from apps.nucleo.models import Persona, RegistroAuditoria, Usuario
 
+from . import cargue_seguro
 from .estados import maquina_documento
 from .models import (
     Archivo,
@@ -30,11 +32,6 @@ from .models import (
 )
 
 TAMANO_MAXIMO = 10 * 1024 * 1024  # 10 MB
-FIRMAS = {
-    b"%PDF-": "application/pdf",
-    b"\x89PNG\r\n\x1a\n": "image/png",
-    b"\xff\xd8\xff": "image/jpeg",
-}
 
 
 class ReglaIncumplida(Exception):
@@ -258,34 +255,33 @@ def archivo_reutilizable(
 # --- Archivos -------------------------------------------------------------------------------
 
 
-def _tipo_real(contenido: bytes) -> str | None:
-    for firma, mime in FIRMAS.items():
-        if contenido.startswith(firma):
-            return mime
-    return None
-
-
 @transaction.atomic
 def cargar_archivo(
-    documento: DocumentoRequerido, subido: UploadedFile, usuario: Usuario
+    documento: DocumentoRequerido,
+    subido: UploadedFile | list[UploadedFile],
+    usuario: Usuario,
 ) -> DocumentoRequerido:
     """Guarda una versión nueva del soporte y pasa el documento a revisión.
 
-    La entrega 6 agrega antivirus y conversión de imágenes a PDF.
+    Acepta un PDF o una o varias fotos (que se unen en un PDF). Todo pasa por el antivirus.
     """
     if documento.postulacion.persona.usuario_id != usuario.pk:
         raise TransicionNoPermitida("No puede cargar documentos de otra persona")
-    if subido.size > TAMANO_MAXIMO:
+    subidos = subido if isinstance(subido, list) else [subido]
+    if sum(s.size for s in subidos) > TAMANO_MAXIMO:
         raise ReglaIncumplida("El archivo supera 10 MB")
-    cabecera = subido.read(16)
-    subido.seek(0)
-    mime = _tipo_real(cabecera)
-    if mime is None:
-        raise ReglaIncumplida("Solo se aceptan archivos PDF, JPG o PNG")
-    huella = hashlib.sha256()
-    for bloque in subido.chunks():
-        huella.update(bloque)
-    subido.seek(0)
+    try:
+        contenido, nombre = cargue_seguro.preparar([(s.name, s.read()) for s in subidos])
+        cargue_seguro.escanear(contenido)
+    except cargue_seguro.ArchivoRechazado as error:
+        raise ReglaIncumplida(str(error)) from error
+    except cargue_seguro.AntivirusNoDisponible as error:
+        raise ReglaIncumplida(
+            "No se pudo revisar el archivo con el antivirus. Intente de nuevo en unos minutos"
+        ) from error
+    mime = cargue_seguro.PDF
+    subido = ContentFile(contenido, name=nombre)
+    huella = hashlib.sha256(contenido)
 
     tipo = documento.requisito.tipo_documento
     persona = documento.postulacion.persona
@@ -293,7 +289,7 @@ def cargar_archivo(
     archivo = Archivo(
         persona=persona,
         tipo_documento=tipo,
-        nombre_original=subido.name[:255],
+        nombre_original=subidos[0].name[:255],
         tipo_mime=mime,
         tamano=subido.size,
         sha256=huella.hexdigest(),

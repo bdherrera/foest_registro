@@ -111,6 +111,11 @@ CELERY_TIMEZONE = TIME_ZONE
 vars().update(env.email_url("EMAIL_URL", default="consolemail://"))
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="FOEST <no-responder@foest.local>")
 
+# Antivirus de los soportes (ClamAV). Vacío = sin revisión (solo desarrollo).
+CLAMAV_HOST = env("CLAMAV_HOST", default="")
+CLAMAV_PUERTO = env.int("CLAMAV_PUERTO", default=3310)
+CLAMAV_ESPERA = env.int("CLAMAV_ESPERA", default=30)
+
 # Sesiones y cookies
 SESSION_COOKIE_AGE = 60 * 60 * 8  # 8 horas
 SESSION_COOKIE_HTTPONLY = True

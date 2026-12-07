@@ -170,8 +170,8 @@ def cargar(request: HttpRequest, pk) -> HttpResponse:
         pk=pk,
         postulacion__persona=request.persona,
     )
-    subido = request.FILES.get("archivo")
-    if subido is None:
+    subido = request.FILES.getlist("archivo")
+    if not subido:
         messages.error(request, "Elija un archivo para cargar")
     elif not _puede_cargar(documento):
         messages.error(request, "Este documento no admite un archivo nuevo en este momento")
