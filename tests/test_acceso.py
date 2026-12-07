@@ -224,3 +224,77 @@ def test_portada_muestra_convocatoria_y_boton_de_postulaciones(client, convocato
 def test_portada_sin_convocatoria_abierta(client, db):
     respuesta = client.get("/")
     assert "No hay convocatoria abierta" in respuesta.content.decode()
+
+
+# --- Correo ya registrado en FOEST: confirmar con un botón ----------------------------------
+
+
+def _registrada(correo="registrada@ejemplo.com", numero="1000000077"):
+    from apps.nucleo.models import Contacto
+
+    persona = Persona.objects.create(
+        tipo_documento="CC",
+        numero_documento=numero,
+        nombres="Marta",
+        apellidos="Importada",
+        fecha_nacimiento=datetime.date(2003, 4, 5),
+    )
+    Contacto.objects.create(
+        persona=persona, correo_1=correo, celular_1="3000000000", direccion="Calle 1"
+    )
+    return persona
+
+
+def _entrar(client, correo):
+    client.post(reverse("acceso:ingreso"), {"correo": correo})
+    return client.post(reverse("acceso:codigo"), {"codigo": _codigo_enviado()})
+
+
+@pytest.mark.django_db
+def test_correo_registrado_solo_pide_confirmar(client):
+    persona = _registrada()
+    respuesta = _entrar(client, "Registrada@Ejemplo.com")
+    assert respuesta.url == reverse("acceso:confirmar")
+    pagina = client.get(reverse("acceso:confirmar")).content.decode()
+    assert "M**** I********" in pagina
+    assert "CC ******0077" in pagina
+    assert "1000000077" not in pagina
+    respuesta = client.post(reverse("acceso:confirmar"), {"acepta_tratamiento_datos": "on"})
+    assert respuesta.url == reverse("portal:inicio")
+    persona.refresh_from_db()
+    assert persona.usuario.email == "registrada@ejemplo.com"
+    assert persona.autorizacion_datos_fecha is not None
+    assert RegistroAuditoria.objects.filter(accion="persona.vinculada_por_correo").exists()
+
+
+@pytest.mark.django_db
+def test_confirmar_exige_autorizacion_de_datos(client):
+    persona = _registrada()
+    _entrar(client, "registrada@ejemplo.com")
+    client.post(reverse("acceso:confirmar"), {})
+    persona.refresh_from_db()
+    assert persona.usuario is None
+
+
+@pytest.mark.django_db
+def test_correo_compartido_por_dos_personas_usa_el_formulario(client):
+    _registrada(numero="1000000077")
+    _registrada(numero="1000000078")
+    assert _entrar(client, "registrada@ejemplo.com").url == reverse("acceso:vincular")
+
+
+@pytest.mark.django_db
+def test_persona_que_ya_tiene_cuenta_no_se_ofrece(client, beneficiario):
+    persona = _registrada()
+    persona.usuario = beneficiario
+    persona.save()
+    assert _entrar(client, "registrada@ejemplo.com").url == reverse("acceso:vincular")
+
+
+@pytest.mark.django_db
+def test_la_segunda_vez_entra_directo(client):
+    _registrada()
+    _entrar(client, "registrada@ejemplo.com")
+    client.post(reverse("acceso:confirmar"), {"acepta_tratamiento_datos": "on"})
+    client.logout()
+    assert _entrar(client, "registrada@ejemplo.com").url == reverse("portal:inicio")

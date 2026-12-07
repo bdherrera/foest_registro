@@ -26,7 +26,7 @@ from apps.convocatorias.models import (
     Tramite,
 )
 from apps.nucleo import roles
-from apps.nucleo.models import Persona, Usuario
+from apps.nucleo.models import Contacto, Persona, Usuario
 from apps.postulaciones import servicios
 from apps.postulaciones.estados import maquina_postulacion
 from apps.postulaciones.models import EstadoDocumento, EstadoPostulacion
@@ -224,6 +224,25 @@ class Command(BaseCommand):
             },
         )
 
+        # Persona de las bases históricas, con correo registrado y sin cuenta: al ingresar con
+        # ese correo solo confirma con un botón, sin llenar el formulario de datos.
+        registrada, creada = Persona.objects.get_or_create(
+            tipo_documento="CC",
+            numero_documento="1000000003",
+            defaults={
+                "nombres": "Camila",
+                "apellidos": "Registrada Ficticia",
+                "fecha_nacimiento": datetime.date(2003, 2, 11),
+            },
+        )
+        if creada:
+            Contacto.objects.create(
+                persona=registrada,
+                correo_1="registrada@foest.local",
+                celular_1="3000000000",
+                direccion="Dirección de prueba",
+            )
+
         self.stdout.write(self.style.SUCCESS("Datos de prueba listos."))
         self.stdout.write(
             f"Gestor:   http://localhost:8000/gestor/  revisor@foest.local / {CLAVE_DEMO}"
@@ -233,6 +252,9 @@ class Command(BaseCommand):
         )
         self.stdout.write(
             "Cargue:   http://localhost:8000/ingreso/  aspirante@foest.local (sin postulación aún)"
+        )
+        self.stdout.write(
+            "Registro: http://localhost:8000/ingreso/  registrada@foest.local (solo confirma)"
         )
         self.stdout.write("Administración: cree un superusuario con createsuperuser")
 

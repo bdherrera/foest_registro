@@ -8,7 +8,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 
 from . import acceso
-from .formularios import CodigoForm, CorreoForm, VincularForm
+from .formularios import CodigoForm, ConfirmarForm, CorreoForm, VincularForm
 
 SESION_CORREO = "acceso_correo"
 INACTIVIDAD_BENEFICIARIO = 30 * 60
@@ -47,10 +47,42 @@ def codigo(request: HttpRequest) -> HttpResponse:
         else:
             login(request, usuario, backend="django.contrib.auth.backends.ModelBackend")
             request.session.set_expiry(INACTIVIDAD_BENEFICIARIO)
-            if not hasattr(usuario, "persona"):
-                return redirect("acceso:vincular")
-            return redirect("portal:inicio")
+            if hasattr(usuario, "persona"):
+                return redirect("portal:inicio")
+            if acceso.persona_por_correo(usuario.email):
+                return redirect("acceso:confirmar")
+            return redirect("acceso:vincular")
     return render(request, "acceso/codigo.html", {"form": form, "correo": correo})
+
+
+@login_required(login_url="acceso:ingreso")
+@require_http_methods(["GET", "POST"])
+def confirmar(request: HttpRequest) -> HttpResponse:
+    """Su correo ya está registrado en FOEST: confirma con un botón, sin llenar el formulario."""
+    if hasattr(request.user, "persona"):
+        return redirect("portal:inicio")
+    persona = acceso.persona_por_correo(request.user.email)
+    if persona is None:
+        return redirect("acceso:vincular")
+    form = ConfirmarForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            acceso.vincular_por_correo(request.user, _ip(request))
+        except acceso.VinculacionRechazada as error:
+            form.add_error(None, str(error))
+        else:
+            messages.success(request, "Bienvenido de nuevo. Su cuenta quedó vinculada.")
+            return redirect("portal:inicio")
+    numero = persona.numero_documento
+    return render(
+        request,
+        "acceso/confirmar.html",
+        {
+            "form": form,
+            "nombre": acceso.ocultar(f"{persona.nombres} {persona.apellidos}"),
+            "documento": f"{persona.tipo_documento} {'*' * max(len(numero) - 4, 0)}{numero[-4:]}",
+        },
+    )
 
 
 @login_required(login_url="acceso:ingreso")

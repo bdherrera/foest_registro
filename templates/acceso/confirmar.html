@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block titulo %}Bienvenido · FOEST{% endblock %}
+{% block clase_cuerpo %}estrecha{% endblock %}
+{% block contenido %}
+<p class="titulo-grande">¡Ya está <span>registrado!</span></p>
+<h1 class="titulo-franja">Confirme que es usted</h1>
+<div class="tarjeta">
+  <p>Su correo ya aparece en los registros de FOEST con estos datos:</p>
+  <p class="dato-confirmar"><strong>{{ nombre }}</strong><br>{{ documento }}</p>
+  <form method="post">{% csrf_token %}
+    {{ form.non_field_errors }}
+    {{ form.acepta_tratamiento_datos.errors }}
+    <label class="opcion"><input type="checkbox" name="acepta_tratamiento_datos" required> {{ form.acepta_tratamiento_datos.label }}</label>
+    <button type="submit" class="boton-ancho">Sí, soy yo. Continuar</button>
+  </form>
+  <p class="texto-suave">¿No es usted? <a href="{% url 'acceso:vincular' %}">Ingrese sus datos</a> o acuda a la oficina FOEST.</p>
+</div>
+{% endblock %}
