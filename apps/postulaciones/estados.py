@@ -85,6 +85,12 @@ def _dueno_postulacion(postulacion: Postulacion):
     return postulacion.persona.usuario
 
 
+def _avisar(postulacion: Postulacion, origen: str, destino: str) -> None:
+    from .avisos import programar  # evita importación circular
+
+    programar(postulacion, origen, destino)
+
+
 maquina_postulacion = MaquinaEstados(
     "postulacion",
     [
@@ -126,6 +132,7 @@ maquina_postulacion = MaquinaEstados(
         transicion((P.BORRADOR, P.PRESENTADA), P.EXTEMPORANEA, roles=DECISION),
     ],
     obtener_dueno=_dueno_postulacion,
+    al_cambiar=_avisar,
 )
 
 

@@ -67,3 +67,7 @@ docker compose exec web python manage.py importar_bases_historicas "datos/BASE O
 - Nunca lee las hojas SISBÉN. Los archivos con contraseña se informan y se saltan.
 - Las postulaciones importadas no aparecen en la bandeja del gestor, pero sí cuentan para proponer Renovación o Reintegro, y el correo de la base permite entrar con el botón "Sí, soy yo".
 - Si hay dos versiones del mismo periodo, importe solo la definitiva.
+
+### Correos de aviso y plazos de subsanación
+
+El estudiante recibe un correo al enviar su postulación, cuando debe corregir documentos, dos días hábiles antes de que venza su plazo, al recibir sus correcciones y con la decisión final. Los envía el `worker` (Celery). Cada mañana (6:15) el `worker --beat` cierra como No cumple las subsanaciones vencidas; sin Celery beat se puede programar `python manage.py procesar_subsanaciones` en el cron del servidor. Configure `EMAIL_URL`, `DEFAULT_FROM_EMAIL` y `SITIO_URL` (dirección pública, para los enlaces).

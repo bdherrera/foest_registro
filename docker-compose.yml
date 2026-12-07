@@ -24,7 +24,7 @@ services:
       context: .
       args:
         REQUIREMENTS: requirements/dev.txt
-    command: celery -A config worker -l info
+    command: celery -A config worker --beat -l info
     env_file: .env
     volumes:
       - .:/app

@@ -1,0 +1,35 @@
+{% autoescape off %}Hola, {{ nombre }}:
+{% if evento == "presentada" %}
+Recibimos su postulación FOEST {{ postulacion.convocatoria.periodo }} ({{ postulacion.get_tramite_display }}). El código de su formulario es {{ postulacion.codigo_formulario }}.
+
+Siguiente paso: radique la carpeta física en la Alcaldía de Tocancipá y registre en la plataforma el número del sticker de radicado. Sin ese número FOEST no puede aprobar su postulación.
+{% elif evento == "subsanacion" or evento == "subsanacion_por_vencer" %}
+{% if evento == "subsanacion_por_vencer" %}Le recordamos que su plazo para corregir documentos vence pronto.{% else %}FOEST revisó su postulación y necesita que corrija estos documentos:{% endif %}
+{% for d in observados %}
+- {{ d.requisito.tipo_documento }}: {{ d.observacion }}{% endfor %}
+{% if fecha_limite %}
+Tiene plazo hasta el {{ fecha_limite|date:"d/m/Y" }}. Cargue los documentos corregidos y pulse "Enviar correcciones". Si no corrige a tiempo, la postulación queda como No cumple.{% endif %}
+{% elif evento == "correcciones_recibidas" %}
+Recibimos sus correcciones. FOEST las revisará y le avisaremos el resultado.
+{% elif evento == "cumple" %}
+Su postulación FOEST {{ postulacion.convocatoria.periodo }} cumple con los requisitos. El valor del beneficio se confirma en la resolución que expide la Alcaldía.
+{% elif evento == "no_cumple" %}
+Su postulación FOEST {{ postulacion.convocatoria.periodo }} no cumple con los requisitos.
+{% for d in rechazados %}
+- {{ d.requisito.tipo_documento }}{% if d.observacion %}: {{ d.observacion }}{% endif %}{% endfor %}
+{% if postulacion.convocatoria.esta_abierta %}
+La convocatoria sigue abierta: si lo desea, puede presentar una nueva postulación desde la plataforma.{% endif %}
+{% elif evento == "caso_junta" %}
+Su postulación pasa a estudio de la Junta del FOEST. Le avisaremos la decisión.
+{% elif evento == "caso_dnp" %}
+Su postulación requiere una verificación adicional. Le avisaremos la decisión.
+{% elif evento == "extemporanea" %}
+Su postulación se registró fuera del plazo de la convocatoria {{ postulacion.convocatoria.periodo }}.
+{% elif evento == "renuncia" %}
+Registramos la renuncia a su postulación FOEST {{ postulacion.convocatoria.periodo }}.
+{% endif %}
+Vea el detalle en: {{ enlace }}
+
+Fondo para la Educación Superior · Alcaldía de Tocancipá
+Este es un mensaje automático, por favor no lo responda.
+{% endautoescape %}

@@ -63,11 +63,14 @@ class MaquinaEstados:
         transiciones: Iterable[Transicion],
         obtener_dueno: Callable[[Any], Usuario | None],
         campo: str = "estado",
+        al_cambiar: Callable[[Any, str, str], None] | None = None,
     ) -> None:
         self.nombre = nombre
         self.transiciones = tuple(transiciones)
         self.obtener_dueno = obtener_dueno
         self.campo = campo
+        # Se llama dentro de la transacción, después de guardar (por ejemplo, para avisar).
+        self.al_cambiar = al_cambiar
 
     def _autorizado(self, t: Transicion, obj: Any, usuario: Usuario | None) -> bool:
         if usuario is None:
@@ -131,4 +134,6 @@ class MaquinaEstados:
                 despues={self.campo: destino, "comentario": comentario},
                 ip=ip,
             )
+            if self.al_cambiar is not None:
+                self.al_cambiar(obj, actual, destino)
         return obj
