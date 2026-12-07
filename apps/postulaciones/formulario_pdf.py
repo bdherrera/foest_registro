@@ -376,7 +376,10 @@ def _seccion_solicitud(postulacion, f, a, tipos, modalidad) -> list:
         [("BACKGROUND", (0, 0), (-1, 0), FONDO)],
     )
     valor = f"{int(f.valor_matricula):,}".replace(",", ".") if f.valor_matricula is not None else ""
-    programa = a.programa_texto or (str(a.programa) if a.programa_id else "")
+    if a.programa_id:
+        programa = f"{a.programa.institucion} · {a.programa.nombre}"
+    else:
+        programa = " · ".join(x for x in (a.institucion_texto, a.programa_texto) if x)
     icfes = " / ".join(str(x) for x in (f.icfes_puntaje, f.icfes_anio) if x)
     once = " / ".join(str(x) for x in (f.promedio_once, f.puesto_once) if x)
     return [

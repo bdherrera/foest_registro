@@ -135,6 +135,9 @@ class DatosAcademicos(ModeloBase):
         Postulacion, on_delete=models.CASCADE, related_name="datos_academicos"
     )
     programa = models.ForeignKey(Programa, null=True, blank=True, on_delete=models.PROTECT)
+    institucion_texto = models.CharField(
+        "institución", max_length=200, blank=True, help_text="Institución de educación superior"
+    )
     programa_texto = models.CharField(
         max_length=200, blank=True, help_text="Si el programa no está en el catálogo"
     )

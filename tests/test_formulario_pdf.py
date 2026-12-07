@@ -32,7 +32,8 @@ def test_el_formulario_trae_los_datos_y_el_codigo(postulacion, checklist_simple)
     assert "Prueba Ana" in texto
     assert "1000000001" in texto
     assert "Tocancipá" in texto  # expedido en
-    assert "Universidad Ficticia" in texto
+    assert "UNIVERSIDAD FICTICIA" in texto
+    assert "DERECHO" in texto
     assert "dos millones quinientos mil pesos" in texto
     assert "Familiar Ficticio" in texto
     assert "PEGUE SU FOTO AQU" in texto

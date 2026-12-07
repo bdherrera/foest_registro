@@ -154,6 +154,7 @@ class ProgramaForm(forms.ModelForm):
         model = DatosAcademicos
         fields = [
             "programa",
+            "institucion_texto",
             "programa_texto",
             "ciudad",
             "sede",
@@ -169,7 +170,8 @@ class ProgramaForm(forms.ModelForm):
             "materias_perdidas",
         ]
         labels = {
-            "programa_texto": "Institución y programa",
+            "institucion_texto": "Institución de educación superior",
+            "programa_texto": "Programa (carrera)",
             "semestre": "Semestre que ingresa",
             "promedio": "Promedio del semestre anterior (0 a 5)",
             "materias_inscritas": "N.º de materias inscritas",
@@ -178,6 +180,7 @@ class ProgramaForm(forms.ModelForm):
         }
         widgets = {
             "promedio": forms.NumberInput(attrs={"step": "0.01", "inputmode": "decimal"}),
+            "snies": forms.TextInput(attrs={"readonly": True, "tabindex": "-1"}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -186,17 +189,31 @@ class ProgramaForm(forms.ModelForm):
             valor = self.instance.continua_mismo_programa
             self.initial["continua_mismo_programa"] = {True: "si", False: "no"}.get(valor, "")
         self.fields[
+            "institucion_texto"
+        ].help_text = "Escriba parte del nombre y elíjala de la lista del SNIES."
+        self.fields[
             "programa_texto"
-        ].help_text = (
-            "Búsquelo en la lista del SNIES; si no aparece, escriba institución y programa."
-        )
+        ].help_text = "Elija el programa de la lista. Si no aparece, comuníquese con FOEST."
+        for nombre, lista in (
+            ("institucion_texto", "resultados-institucion"),
+            ("programa_texto", "resultados-programa"),
+        ):
+            self.fields[nombre].widget.attrs.update(
+                {"autocomplete": "off", "aria-controls": lista, "aria-autocomplete": "list"}
+            )
 
     def clean(self):
         datos = super().clean()
+        # Institución y programa solo del catálogo SNIES: el texto se copia del registro.
         programa = datos.get("programa")
         if programa:
-            datos["programa_texto"] = f"{programa.institucion} · {programa.nombre}"[:200]
+            datos["institucion_texto"] = programa.institucion.nombre_oficial[:200]
+            datos["programa_texto"] = programa.nombre[:200]
             datos["snies"] = programa.snies
+        else:
+            if datos.get("programa_texto"):
+                self.add_error("programa_texto", "Elija el programa de la lista del SNIES.")
+            datos["snies"] = ""
         inscritas = datos.get("materias_inscritas")
         for campo in ("materias_aprobadas", "materias_perdidas"):
             valor = datos.get(campo)

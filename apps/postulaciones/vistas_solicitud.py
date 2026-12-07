@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import uuid
+
 from django.contrib import messages
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET
 
-from apps.catalogos.models import Programa
+from apps.catalogos.models import Institucion, Programa
 from apps.convocatorias.models import Tramite
 from apps.nucleo.models import RegistroAuditoria
 
@@ -113,18 +115,57 @@ def solicitud(request: HttpRequest, pk) -> HttpResponse:
 
 @persona_requerida
 @require_GET
-def buscar_programas(request: HttpRequest) -> JsonResponse:
-    """Programas activos del SNIES que coinciden con lo escrito (nombre, institución o SNIES)."""
-    consulta = (request.GET.get("q") or "").strip()
-    if len(consulta) < 3:
+def buscar_instituciones(request: HttpRequest) -> JsonResponse:
+    """Instituciones con programas activos cuyo nombre contiene todas las palabras escritas."""
+    palabras = normalizar((request.GET.get("q") or "").strip()).split()[:5]
+    if not palabras or sum(len(p) for p in palabras) < 2:
         return JsonResponse({"resultados": []})
-    filtro = Q()
+    instituciones = (
+        Institucion.objects.filter(programas__activo=True)
+        .annotate(total=Count("programas", filter=Q(programas__activo=True)))
+        .order_by("nombre_oficial")
+    )
+    resultados = []
+    for institucion in instituciones:
+        nombre = normalizar(institucion.nombre_oficial)
+        if all(p in nombre for p in palabras):
+            resultados.append(
+                {
+                    "id": str(institucion.pk),
+                    "nombre": institucion.nombre_oficial,
+                    "programas": institucion.total,
+                }
+            )
+            if len(resultados) == 20:
+                break
+    return JsonResponse({"resultados": resultados})
+
+
+def _institucion_pedida(request: HttpRequest) -> Institucion | None:
+    valor = request.GET.get("institucion") or ""
+    try:
+        return Institucion.objects.filter(pk=uuid.UUID(valor)).first()
+    except ValueError:
+        return None
+
+
+@persona_requerida
+@require_GET
+def buscar_programas(request: HttpRequest) -> JsonResponse:
+    """Programas activos del SNIES; si llega la institución, solo los de ella."""
+    consulta = (request.GET.get("q") or "").strip()
+    institucion = _institucion_pedida(request)
+    if institucion is None and len(consulta) < 3:
+        return JsonResponse({"resultados": []})
+    filtro = Q(activo=True)
+    if institucion is not None:
+        filtro &= Q(institucion=institucion)
     for palabra in normalizar(consulta).split()[:5]:
         filtro &= Q(busqueda__contains=palabra)
     programas = (
-        Programa.objects.filter(filtro, activo=True)
+        Programa.objects.filter(filtro)
         .select_related("institucion")
-        .order_by("nombre", "institucion__nombre_oficial")[:20]
+        .order_by("nombre", "municipio", "institucion__nombre_oficial")[:60]
     )
     return JsonResponse(
         {
@@ -133,6 +174,7 @@ def buscar_programas(request: HttpRequest) -> JsonResponse:
                     "id": str(p.pk),
                     "programa": p.nombre,
                     "institucion": p.institucion.nombre_oficial,
+                    "institucion_id": str(p.institucion_id),
                     "municipio": p.municipio,
                     "nivel": NIVEL_SNIES.get(p.nivel, ""),
                     "nivel_texto": p.get_nivel_display(),

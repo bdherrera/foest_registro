@@ -95,14 +95,19 @@
 
 <section class="tarjeta" id="programa">
   <h2>Programa de educación superior</h2>
-  <div class="buscador" data-url="{% url 'portal:buscar_programas' %}">
-    <label for="buscar-programa">Buscar en la lista del SNIES</label>
-    <input type="search" id="buscar-programa" placeholder="Ej.: enfermería cundinamarca" autocomplete="off">
-    <ul class="resultados" id="resultados-programa" role="listbox" hidden></ul>
-  </div>
   {{ programa_form.programa }}
-  <div class="campos">
-    {% include "portal/_campo.html" with c=programa_form.programa_texto ancho=1 %}
+  <div class="campos buscador-programa"
+       data-url-instituciones="{% url 'portal:buscar_instituciones' %}"
+       data-url-programas="{% url 'portal:buscar_programas' %}"
+       data-institucion="{{ programa_form.instance.programa.institucion_id|default:'' }}">
+    <div class="buscador campo-ancho">
+      {% include "portal/_campo.html" with c=programa_form.institucion_texto %}
+      <ul class="resultados" id="resultados-institucion" role="listbox" hidden></ul>
+    </div>
+    <div class="buscador campo-ancho">
+      {% include "portal/_campo.html" with c=programa_form.programa_texto %}
+      <ul class="resultados" id="resultados-programa" role="listbox" hidden></ul>
+    </div>
     {% include "portal/_campo.html" with c=programa_form.ciudad %}
     {% include "portal/_campo.html" with c=programa_form.sede %}
     {% include "portal/_campo.html" with c=programa_form.nivel %}

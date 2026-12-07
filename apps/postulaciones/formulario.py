@@ -77,6 +77,7 @@ def _precargar_academicos(postulacion: Postulacion, anterior: Postulacion | None
     DatosAcademicos.objects.create(
         postulacion=postulacion,
         programa=previos.programa,
+        institucion_texto=previos.institucion_texto,
         programa_texto=previos.programa_texto,
         semestre=min(previos.semestre + 1, 12),
         ciudad=previos.ciudad,
@@ -186,8 +187,8 @@ def faltantes(postulacion: Postulacion) -> list[str]:
     if academicos is None:
         falta.append("Datos del programa de educación superior")
     else:
-        if not (academicos.programa_id or academicos.programa_texto):
-            falta.append("Institución y programa")
+        if not academicos.programa_id:
+            falta.append("Institución y programa de la lista del SNIES")
         exigir(academicos, ["ciudad", "nivel", "modalidad", "horario"])
         if postulacion.tramite != Tramite.PRIMERA_VEZ:
             exigir(academicos, ["promedio", "materias_inscritas", "continua_mismo_programa"])

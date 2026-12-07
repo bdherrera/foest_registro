@@ -32,9 +32,6 @@ def _iniciar(cliente) -> Postulacion:
     return postulacion
 
 
-ACADEMICOS = {"programa_texto": "Universidad Ficticia · Derecho", "semestre": "3"}
-
-
 def _academicos(cliente, postulacion, datos=None):
     """Completa el formulario GE-F041 (antes eran solo los datos académicos)."""
     completar_formulario(postulacion)
@@ -286,7 +283,8 @@ def test_resumen_muestra_todo_lo_que_se_envia(sesion):
     postulacion = _iniciar(sesion)
     _academicos(sesion, postulacion)
     resumen = sesion.get(reverse("portal:resumen", args=[postulacion.pk])).content.decode()
-    assert "Universidad Ficticia · Derecho" in resumen
+    assert "UNIVERSIDAD FICTICIA" in resumen
+    assert "DERECHO" in resumen
     assert "3000000001" in resumen
     assert "Faltan 6 documentos obligatorios" in resumen
 

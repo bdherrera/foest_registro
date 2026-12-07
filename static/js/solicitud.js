@@ -2,74 +2,134 @@
 (function () {
   "use strict";
 
-  const buscador = document.querySelector(".buscador");
-  if (buscador) {
-    const entrada = document.getElementById("buscar-programa");
-    const lista = document.getElementById("resultados-programa");
+  const bloque = document.querySelector(".buscador-programa");
+  if (bloque) {
     const campo = (nombre) => document.querySelector(`[name="prog-${nombre}"]`);
-    const modalidades = { presencial: "presencial", virtual: "virtual", distancia: "distancia" };
+    const entradaIes = campo("institucion_texto");
+    const entradaProg = campo("programa_texto");
+    const listaIes = document.getElementById("resultados-institucion");
+    const listaProg = document.getElementById("resultados-programa");
+    const modalidades = ["presencial", "virtual", "distancia"];
+    let institucion = bloque.dataset.institucion || "";
     let espera;
 
-    const elegir = (p) => {
-      campo("programa").value = p.id;
-      campo("programa_texto").value = `${p.institucion} · ${p.programa}`;
-      campo("ciudad").value = p.municipio;
-      campo("snies").value = p.snies;
-      if (p.nivel) campo("nivel").value = p.nivel;
-      const modalidad = Object.keys(modalidades).find((m) =>
-        p.modalidad.toLowerCase().startsWith(m)
-      );
-      campo("modalidad").value = modalidad
-        ? modalidades[modalidad]
-        : p.modalidad.toLowerCase().includes("presencial")
-          ? "semipresencial"
-          : campo("modalidad").value;
-      lista.hidden = true;
-      entrada.value = "";
-      campo("sede").focus();
+    const consultar = async (url, parametros) => {
+      const respuesta = await fetch(`${url}?${new URLSearchParams(parametros)}`, {
+        headers: { Accept: "application/json" },
+      });
+      return respuesta.ok ? (await respuesta.json()).resultados : [];
     };
 
-    const mostrar = (resultados) => {
+    const pintar = (lista, resultados, crear, vacio) => {
       lista.replaceChildren();
-      resultados.forEach((p) => {
+      resultados.forEach((r) => {
         const item = document.createElement("li");
         const boton = document.createElement("button");
         boton.type = "button";
-        const titulo = document.createElement("strong");
-        titulo.textContent = p.programa;
-        const detalle = document.createElement("small");
-        detalle.textContent = `${p.institucion} · ${p.municipio} · ${p.nivel_texto} · ${p.modalidad} · SNIES ${p.snies}`;
-        boton.append(titulo, detalle);
-        boton.addEventListener("click", () => elegir(p));
+        const [titulo, detalle] = crear(r);
+        const fuerte = document.createElement("strong");
+        fuerte.textContent = titulo;
+        const pequeno = document.createElement("small");
+        pequeno.textContent = detalle;
+        boton.append(fuerte, pequeno);
+        boton.addEventListener("click", () => r.elegir());
         item.append(boton);
         lista.append(item);
       });
       if (!resultados.length) {
         const item = document.createElement("li");
         item.className = "texto-suave";
-        item.textContent = "Sin resultados. Escriba la institución y el programa en el campo de abajo.";
+        item.textContent = vacio;
         lista.append(item);
       }
       lista.hidden = false;
     };
 
-    entrada.addEventListener("input", () => {
-      clearTimeout(espera);
-      const texto = entrada.value.trim();
-      if (texto.length < 3) {
-        lista.hidden = true;
+    const elegirPrograma = (p) => {
+      institucion = p.institucion_id;
+      entradaIes.value = p.institucion;
+      entradaProg.value = p.programa;
+      campo("programa").value = p.id;
+      campo("ciudad").value = p.municipio;
+      campo("snies").value = p.snies;
+      if (p.nivel) campo("nivel").value = p.nivel;
+      const texto = p.modalidad.toLowerCase();
+      const modalidad = modalidades.find((m) => texto.startsWith(m));
+      if (modalidad) campo("modalidad").value = modalidad;
+      else if (texto.includes("presencial")) campo("modalidad").value = "semipresencial";
+      listaProg.hidden = true;
+      campo("sede").focus();
+    };
+
+    const buscarProgramas = async () => {
+      const texto = entradaProg.value.trim();
+      if (!institucion && texto.length < 3) {
+        listaProg.hidden = true;
         return;
       }
-      espera = setTimeout(async () => {
-        const url = `${buscador.dataset.url}?q=${encodeURIComponent(texto)}`;
-        const respuesta = await fetch(url, { headers: { Accept: "application/json" } });
-        if (respuesta.ok) mostrar((await respuesta.json()).resultados);
-      }, 300);
-    });
+      const resultados = await consultar(bloque.dataset.urlProgramas, { q: texto, institucion });
+      resultados.forEach((p) => (p.elegir = () => elegirPrograma(p)));
+      pintar(
+        listaProg,
+        resultados,
+        (p) => [
+          p.programa,
+          `${institucion ? "" : p.institucion + " · "}${p.municipio} · ${p.nivel_texto} · ${p.modalidad} · SNIES ${p.snies}`,
+        ],
+        "Sin resultados. Si su programa no aparece, comuníquese con FOEST."
+      );
+    };
 
-    // Si escribe el programa a mano, deja de estar ligado al del catálogo.
-    campo("programa_texto").addEventListener("input", () => {
+    const elegirInstitucion = (i) => {
+      if (i.id !== institucion) {
+        entradaProg.value = "";
+        campo("programa").value = "";
+      }
+      institucion = i.id;
+      entradaIes.value = i.nombre;
+      listaIes.hidden = true;
+      entradaProg.focus();
+    };
+
+    const buscarInstituciones = async () => {
+      const texto = entradaIes.value.trim();
+      if (texto.length < 2) {
+        listaIes.hidden = true;
+        return;
+      }
+      const resultados = await consultar(bloque.dataset.urlInstituciones, { q: texto });
+      resultados.forEach((i) => (i.elegir = () => elegirInstitucion(i)));
+      pintar(
+        listaIes,
+        resultados,
+        (i) => [i.nombre, `${i.programas} programas activos`],
+        "Sin resultados. Pruebe con otra parte del nombre o con la sigla."
+      );
+    };
+
+    const conEspera = (funcion) => () => {
+      clearTimeout(espera);
+      espera = setTimeout(funcion, 250);
+    };
+
+    // Si escribe a mano, deja de estar ligado al catálogo.
+    entradaIes.addEventListener("input", () => {
+      institucion = "";
       campo("programa").value = "";
+      conEspera(buscarInstituciones)();
+    });
+    entradaProg.addEventListener("input", () => {
+      campo("programa").value = "";
+      conEspera(buscarProgramas)();
+    });
+    entradaProg.addEventListener("focus", () => {
+      if (institucion && !campo("programa").value) buscarProgramas();
+    });
+    document.addEventListener("click", (evento) => {
+      if (!evento.target.closest(".buscador")) listaIes.hidden = listaProg.hidden = true;
+    });
+    document.addEventListener("keydown", (evento) => {
+      if (evento.key === "Escape") listaIes.hidden = listaProg.hidden = true;
     });
   }
 

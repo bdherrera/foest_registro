@@ -17,7 +17,7 @@ from apps.postulaciones.models import (
     FormularioSolicitud,
     Postulacion,
 )
-from tests.conftest import completar_formulario
+from tests.conftest import completar_formulario, programa_ficticio
 
 pytestmark = pytest.mark.django_db
 
@@ -40,7 +40,7 @@ def _datos_post(**extra):
         "icfes_anio": "2024",
         "valor_matricula": "1250000",
         "ben-modalidad": "linea_3",
-        "prog-programa_texto": "Universidad Ficticia · Enfermería",
+        "prog-programa": str(programa_ficticio().pk),
         "prog-ciudad": "Bogotá",
         "prog-nivel": "pregrado",
         "prog-modalidad": "presencial",
@@ -197,7 +197,8 @@ def test_se_precarga_con_la_postulacion_anterior(persona, convocatoria, regimen_
     assert f.valor_matricula is None  # cambia cada semestre
     academicos = DatosAcademicos.objects.get(postulacion=nueva)
     assert academicos.semestre == 3
-    assert academicos.programa_texto == "Universidad Ficticia · Derecho"
+    assert academicos.programa == programa_ficticio()
+    assert academicos.programa_texto == "DERECHO"
     assert academicos.promedio is None
 
 
@@ -340,4 +341,33 @@ def test_elegir_programa_del_catalogo_llena_snies(client, borrador, tmp_path):
     academicos = DatosAcademicos.objects.get(postulacion=borrador)
     assert academicos.programa == programa
     assert academicos.snies == "101"
-    assert academicos.programa_texto == "UNIVERSIDAD FICTICIA · ENFERMERIA"
+    assert academicos.institucion_texto == "UNIVERSIDAD FICTICIA"
+    assert academicos.programa_texto == "ENFERMERIA"
+
+
+def test_buscar_instituciones(client, beneficiario, persona, tmp_path):
+    call_command("importar_programas", str(_libro_snies(tmp_path / "p.xlsx", FILAS_SNIES)))
+    client.force_login(beneficiario)
+    resultados = client.get(
+        reverse("portal:buscar_instituciones"), {"q": "universidad ficti"}
+    ).json()["resultados"]
+    assert [r["nombre"] for r in resultados] == ["UNIVERSIDAD FICTICIA"]
+
+
+def test_programas_de_una_institucion(client, beneficiario, persona, tmp_path):
+    call_command("importar_programas", str(_libro_snies(tmp_path / "p.xlsx", FILAS_SNIES)))
+    client.force_login(beneficiario)
+    institucion = Institucion.objects.get(nombre_oficial="UNIVERSIDAD FICTICIA")
+    resultados = client.get(
+        reverse("portal:buscar_programas"), {"q": "", "institucion": str(institucion.pk)}
+    ).json()["resultados"]
+    assert resultados
+    assert {r["institucion"] for r in resultados} == {"UNIVERSIDAD FICTICIA"}
+
+
+def test_programa_escrito_a_mano_no_se_acepta(client, borrador):
+    datos = _datos_post(**{"prog-programa": "", "prog-programa_texto": "Algo inventado"})
+    respuesta = client.post(_url(borrador), datos)
+    assert respuesta.status_code == 200
+    assert "Elija el programa de la lista del SNIES." in respuesta.content.decode()
+    assert not DatosAcademicos.objects.filter(postulacion=borrador).exists()

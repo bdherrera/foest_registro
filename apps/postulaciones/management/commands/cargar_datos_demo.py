@@ -14,7 +14,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.catalogos.models import DestinoTransporte, ParametroAnual
+from apps.catalogos.models import DestinoTransporte, Institucion, ParametroAnual, Programa
 from apps.convocatorias.models import (
     Convocatoria,
     EstadoConvocatoria,
@@ -213,10 +213,25 @@ class Command(BaseCommand):
                 direccion="Calle ficticia 1 # 2-3",
                 sector="Centro",
             )
+        institucion, _ = Institucion.objects.get_or_create(nombre_oficial="UNIVERSIDAD DEMO")
+        programa, _ = Programa.objects.get_or_create(
+            snies="999999",
+            defaults={
+                "institucion": institucion,
+                "nombre": "ENFERMERIA",
+                "nivel": "profesional",
+                "modalidad": "Presencial",
+                "municipio": "Bogotá",
+                "busqueda": "ENFERMERIA UNIVERSIDAD DEMO BOGOTA 999999",
+            },
+        )
         DatosAcademicos.objects.get_or_create(
             postulacion=postulacion,
             defaults={
-                "programa_texto": "Universidad Demo · Enfermería",
+                "programa": programa,
+                "institucion_texto": programa.institucion.nombre_oficial,
+                "programa_texto": programa.nombre,
+                "snies": programa.snies,
                 "semestre": 3,
                 "promedio": Decimal("4.10"),
                 "ciudad": "Bogotá",

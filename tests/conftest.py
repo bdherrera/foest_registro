@@ -6,6 +6,7 @@ import pytest
 from django.contrib.auth.models import Group
 from django.utils import timezone
 
+from apps.catalogos.models import Institucion, Programa
 from apps.convocatorias.models import (
     Convocatoria,
     EstadoConvocatoria,
@@ -25,12 +26,31 @@ from apps.postulaciones.models import (
 )
 
 
+def programa_ficticio() -> Programa:
+    """Programa ficticio del catálogo SNIES."""
+    institucion, _ = Institucion.objects.get_or_create(nombre_oficial="UNIVERSIDAD FICTICIA")
+    programa, _ = Programa.objects.get_or_create(
+        snies="900001",
+        defaults={
+            "institucion": institucion,
+            "nombre": "DERECHO",
+            "nivel": "profesional",
+            "modalidad": "Presencial",
+            "municipio": "Bogotá",
+        },
+    )
+    return programa
+
+
 def completar_formulario(postulacion, modalidad: str = "ea") -> None:
     """Deja el formulario GE-F041 completo con datos ficticios (para poder enviar)."""
     DatosAcademicos.objects.update_or_create(
         postulacion=postulacion,
         defaults={
-            "programa_texto": "Universidad Ficticia · Derecho",
+            "programa": programa_ficticio(),
+            "institucion_texto": "UNIVERSIDAD FICTICIA",
+            "programa_texto": "DERECHO",
+            "snies": "900001",
             "semestre": 2,
             "ciudad": "Bogotá",
             "nivel": "pregrado",
