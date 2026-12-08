@@ -177,66 +177,85 @@ def _vacio(valor) -> bool:
     return valor is None or valor == "" or valor == []
 
 
-def faltantes(postulacion: Postulacion) -> list[str]:
-    """Lo que falta en el formulario para poder enviar. Lista vacía = completo."""
+# Fases del formulario en el portal: (clave, nombre). Se llena una por pantalla.
+FASES = [
+    ("datos", "Datos personales"),
+    ("hogar", "Trabajo, hogar y emergencia"),
+    ("beneficios", "Beneficios que solicita"),
+    ("estudios", "Estudios"),
+    ("valores", "Matrícula, transporte y giro"),
+    ("declaraciones", "Declaraciones"),
+]
+CON_VALORES = {TipoBeneficio.MATRICULA, TipoBeneficio.INCENTIVO, TipoBeneficio.TRANSPORTE}
+
+
+def fases_que_aplican(postulacion: Postulacion) -> list[tuple[str, str]]:
+    """La fase de valores solo aparece si algún beneficio elegido la necesita."""
+    tipos = set(postulacion.beneficios.values_list("tipo", flat=True))
+    necesita_valores = bool(tipos & (CON_VALORES | set(CON_GIRO)))
+    return [(c, n) for c, n in FASES if c != "valores" or necesita_valores]
+
+
+def faltantes_por_fase(postulacion: Postulacion) -> dict[str, list[str]]:
+    """Lo que falta en cada fase del formulario para poder enviar."""
+    falta: dict[str, list[str]] = {clave: [] for clave, _ in FASES}
     formulario = FormularioSolicitud.objects.filter(postulacion=postulacion).first()
     academicos = DatosAcademicos.objects.filter(postulacion=postulacion).first()
     if formulario is None:
-        return ["Diligencie el formulario de solicitud"]
+        falta["datos"].append("Diligencie el formulario de solicitud")
+        return falta
     tipos = set(postulacion.beneficios.values_list("tipo", flat=True))
-    falta: list[str] = []
 
-    def exigir(objeto, campos: list[str]) -> None:
+    def exigir(fase: str, objeto, campos: list[str]) -> None:
         for campo in campos:
             if objeto is None or _vacio(getattr(objeto, campo)):
                 modelo = (objeto or DatosAcademicos)._meta
-                falta.append(_mayuscula_inicial(str(modelo.get_field(campo).verbose_name)))
+                nombre = _mayuscula_inicial(str(modelo.get_field(campo).verbose_name))
+                falta[fase].append(nombre)
 
-    exigir(
-        formulario,
-        [
-            "lugar_expedicion",
-            "estado_civil",
-            "eps",
-            "afiliacion_eps",
-            "trabaja",
-            "vivienda",
-            "estrato",
-            "personas_hogar",
-        ],
-    )
-    if not (formulario.emergencia_nombre and formulario.emergencia_telefono):
-        falta.append("Contacto familiar de emergencia")
-    if formulario.trabaja:
-        exigir(formulario, ["sector_laboral", "empresa"])
+    exigir("datos", formulario, ["lugar_expedicion", "estado_civil", "eps", "afiliacion_eps"])
     if formulario.grupos_poblacionales and not formulario.autoriza_datos_sensibles:
-        falta.append("Autorización para tratar los datos de grupo poblacional")
+        falta["datos"].append("Autorización para tratar los datos de grupo poblacional")
+    exigir("hogar", formulario, ["trabaja", "vivienda", "estrato", "personas_hogar"])
+    if formulario.trabaja:
+        exigir("hogar", formulario, ["sector_laboral", "empresa"])
+    if not (formulario.emergencia_nombre and formulario.emergencia_telefono):
+        falta["hogar"].append("Contacto familiar de emergencia")
     if not tipos:
-        falta.append("Elija al menos un beneficio")
+        falta["beneficios"].append("Elija al menos un beneficio")
     elif not modalidad_actual(postulacion) and tipos & {
         TipoBeneficio.MATRICULA,
         TipoBeneficio.INCENTIVO,
     }:
-        falta.append("Elija el incentivo especial o la línea de formación")
+        falta["beneficios"].append("Elija el incentivo especial o la línea de formación")
+    if postulacion.tramite == Tramite.PRIMERA_VEZ:
+        exigir("estudios", formulario, ["colegio", "icfes_puntaje", "icfes_anio"])
     if academicos is None:
-        falta.append("Datos del programa de educación superior")
+        falta["estudios"].append("Datos del programa de educación superior")
     else:
         if not academicos.programa_id:
-            falta.append("Institución y programa de la lista del SNIES")
-        exigir(academicos, ["ciudad", "nivel", "modalidad", "horario"])
+            falta["estudios"].append("Institución y programa de la lista del SNIES")
+        exigir("estudios", academicos, ["ciudad", "nivel", "modalidad", "horario"])
         if postulacion.tramite != Tramite.PRIMERA_VEZ:
-            exigir(academicos, ["promedio", "materias_inscritas", "continua_mismo_programa"])
-    if postulacion.tramite == Tramite.PRIMERA_VEZ:
-        exigir(formulario, ["colegio", "icfes_puntaje", "icfes_anio"])
+            exigir(
+                "estudios",
+                academicos,
+                ["promedio", "materias_inscritas", "continua_mismo_programa"],
+            )
     if tipos & {TipoBeneficio.MATRICULA, TipoBeneficio.INCENTIVO}:
-        exigir(formulario, ["valor_matricula"])
+        exigir("valores", formulario, ["valor_matricula"])
     if TipoBeneficio.TRANSPORTE in tipos:
-        exigir(formulario, ["dias_clase", "ciudad_destino"])
+        exigir("valores", formulario, ["dias_clase", "ciudad_destino"])
     if tipos & set(CON_GIRO):
-        exigir(formulario, ["nequi"])
+        exigir("valores", formulario, ["nequi"])
     if len([d for d in formulario.declaraciones if d]) < len(DECLARACIONES):
-        falta.append("Marque las 6 declaraciones")
+        falta["declaraciones"].append("Marque las 6 declaraciones")
     return falta
+
+
+def faltantes(postulacion: Postulacion) -> list[str]:
+    """Lo que falta en el formulario para poder enviar. Lista vacía = completo."""
+    return [dato for lista in faltantes_por_fase(postulacion).values() for dato in lista]
 
 
 def editable(postulacion: Postulacion) -> bool:

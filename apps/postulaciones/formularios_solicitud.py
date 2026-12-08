@@ -94,23 +94,32 @@ class SolicitudForm(forms.ModelForm):
         }
         labels = {"autoriza_datos_sensibles": ""}
 
-    def __init__(self, *args, periodo: str = "", **kwargs):
+    def __init__(self, *args, periodo: str = "", campos: list[str] | None = None, **kwargs):
         super().__init__(*args, **kwargs)
+        # Cada fase del portal edita solo sus campos; los demás quedan como estaban.
+        if campos is not None:
+            for nombre in list(self.fields):
+                if nombre not in campos:
+                    del self.fields[nombre]
         for campo in self.fields.values():
             campo.required = False
         if self.instance.pk:
             self.initial["trabaja"] = {True: "si", False: "no"}.get(self.instance.trabaja, "")
-        self.municipios = list(Municipio.objects.all())
-        if self.instance.ciudad_destino_id:
-            self.initial["municipio_destino"] = str(self.instance.ciudad_destino)
-        self.fields["autoriza_datos_sensibles"].label = (
-            "Autorizo de manera expresa el tratamiento de este dato sensible para fines "
-            "estadísticos y de enfoque diferencial del FOEST (Ley 1581 de 2012, art. 6). "
-            "No es obligatorio responder."
-        )
-        self.fields[
-            "nequi"
-        ].help_text = "No lo cambie hasta recibir los giros. Debe estar a su nombre."
+        self.municipios = []
+        if "municipio_destino" in self.fields:
+            self.municipios = list(Municipio.objects.all())
+            if self.instance.ciudad_destino_id:
+                self.initial["municipio_destino"] = str(self.instance.ciudad_destino)
+        if "autoriza_datos_sensibles" in self.fields:
+            self.fields["autoriza_datos_sensibles"].label = (
+                "Autorizo de manera expresa el tratamiento de este dato sensible para fines "
+                "estadísticos y de enfoque diferencial del FOEST (Ley 1581 de 2012, art. 6). "
+                "No es obligatorio responder."
+            )
+        if "nequi" in self.fields:
+            self.fields[
+                "nequi"
+            ].help_text = "No lo cambie hasta recibir los giros. Debe estar a su nombre."
 
     def clean_emergencia_telefono(self):
         return _telefono(self.cleaned_data["emergencia_telefono"])
@@ -139,6 +148,10 @@ class SolicitudForm(forms.ModelForm):
 
     def clean(self):
         datos = super().clean()
+        if "grupos_poblacionales" not in self.fields:
+            if datos.get("trabaja") is False:
+                datos.update(sector_laboral="", empresa="", cargo="")
+            return datos
         if datos.get("grupos_poblacionales") and not datos.get("autoriza_datos_sensibles"):
             self.add_error(
                 "autoriza_datos_sensibles",
