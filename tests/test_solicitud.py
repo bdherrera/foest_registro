@@ -59,12 +59,29 @@ def borrador(client, beneficiario, persona, convocatoria, requisitos):
     return Postulacion.objects.get(persona=persona)
 
 
-def _url(postulacion):
-    return reverse("portal:solicitud", args=[postulacion.pk])
+def _url(postulacion, fase: str = ""):
+    url = reverse("portal:solicitud", args=[postulacion.pk])
+    return f"{url}?fase={fase}" if fase else url
+
+
+def _guardar(client, postulacion, datos):
+    """Guarda las fases del formulario en orden, como lo haría el estudiante."""
+    respuesta = None
+    for fase, _ in formulario.FASES:
+        respuesta = client.post(_url(postulacion, fase), datos)
+    return respuesta
+
+
+def _todas_las_fases(client, postulacion) -> str:
+    return "".join(
+        client.get(_url(postulacion, fase)).content.decode()
+        for fase, _ in formulario.fases_que_aplican(postulacion)
+    )
 
 
 def test_el_formulario_muestra_todas_las_secciones(client, borrador):
-    pagina = client.get(_url(borrador)).content.decode()
+    _guardar(client, borrador, {"ben-modalidad": "linea_3", "ben-otros": ["transporte"]})
+    pagina = _todas_las_fases(client, borrador)
     for texto in (
         "Datos del estudiante",
         "Contacto familiar de emergencia",
@@ -80,7 +97,7 @@ def test_el_formulario_muestra_todas_las_secciones(client, borrador):
 
 
 def test_guardar_completo_permite_enviar(client, borrador):
-    respuesta = client.post(_url(borrador), _datos_post())
+    respuesta = _guardar(client, borrador, _datos_post())
     assert respuesta.status_code == 302
     assert formulario.faltantes(borrador) == []
     f = FormularioSolicitud.objects.get(postulacion=borrador)
@@ -92,7 +109,7 @@ def test_guardar_completo_permite_enviar(client, borrador):
 
 
 def test_se_puede_guardar_a_medias(client, borrador):
-    respuesta = client.post(_url(borrador), {"eps": "EPS Ficticia", "prog-semestre": "1"})
+    respuesta = _guardar(client, borrador, {"eps": "EPS Ficticia", "prog-semestre": "1"})
     assert respuesta.status_code == 302
     assert FormularioSolicitud.objects.get(postulacion=borrador).eps == "EPS Ficticia"
     falta = formulario.faltantes(borrador)
@@ -101,13 +118,13 @@ def test_se_puede_guardar_a_medias(client, borrador):
 
 
 def test_sin_formulario_completo_no_se_envia(client, borrador):
-    client.post(_url(borrador), _datos_post(**{"dec-d6": ""}))
+    _guardar(client, borrador, _datos_post(**{"dec-d6": ""}))
     resumen = client.get(reverse("portal:resumen", args=[borrador.pk])).content.decode()
     assert "Marque las 6 declaraciones" in resumen
 
 
 def test_transporte_exige_dias_destino_y_nequi(client, borrador):
-    client.post(_url(borrador), _datos_post(**{"ben-otros": ["transporte"]}))
+    _guardar(client, borrador, _datos_post(**{"ben-otros": ["transporte"]}))
     falta = formulario.faltantes(borrador)
     assert "Días de clase" in falta
     assert "Destino (ciudad o municipio)" in falta
@@ -115,8 +132,9 @@ def test_transporte_exige_dias_destino_y_nequi(client, borrador):
     destino = DestinoTransporte.objects.create(
         nombre="Zipaquirá", valor_recorrido=4500, vigente_desde="2026-1"
     )
-    client.post(
-        _url(borrador),
+    _guardar(
+        client,
+        borrador,
         _datos_post(
             **{
                 "ben-otros": ["transporte"],
@@ -134,11 +152,12 @@ def test_transporte_exige_dias_destino_y_nequi(client, borrador):
 
 
 def test_grupo_poblacional_exige_autorizacion(client, borrador):
-    respuesta = client.post(_url(borrador), _datos_post(grupos_poblacionales=["victima"]))
+    respuesta = client.post(_url(borrador, "datos"), _datos_post(grupos_poblacionales=["victima"]))
     assert respuesta.status_code == 200  # no se guardó: falta la autorización
     assert not FormularioSolicitud.objects.get(postulacion=borrador).grupos_poblacionales
-    client.post(
-        _url(borrador),
+    _guardar(
+        client,
+        borrador,
         _datos_post(grupos_poblacionales=["victima"], autoriza_datos_sensibles="on"),
     )
     f = FormularioSolicitud.objects.get(postulacion=borrador)
@@ -149,7 +168,7 @@ def test_grupo_poblacional_exige_autorizacion(client, borrador):
 def test_renovacion_pide_semestre_anterior(client, borrador):
     Postulacion.objects.filter(pk=borrador.pk).update(tramite="renovacion")
     borrador.refresh_from_db()
-    client.post(_url(borrador), _datos_post())
+    _guardar(client, borrador, _datos_post())
     falta = formulario.faltantes(borrador)
     assert "Promedio" in falta
     assert "Continúa con el mismo programa e institución" in falta
@@ -157,9 +176,9 @@ def test_renovacion_pide_semestre_anterior(client, borrador):
 
 
 def test_despues_de_enviar_no_se_cambia(client, borrador):
-    client.post(_url(borrador), _datos_post())
+    _guardar(client, borrador, _datos_post())
     Postulacion.objects.filter(pk=borrador.pk).update(estado=EstadoPostulacion.PRESENTADA)
-    client.post(_url(borrador), _datos_post(eps="Otra EPS"))
+    _guardar(client, borrador, _datos_post(eps="Otra EPS"))
     assert FormularioSolicitud.objects.get(postulacion=borrador).eps == "EPS Ficticia"
     assert "disabled" in client.get(_url(borrador)).content.decode()
 
@@ -337,7 +356,7 @@ def test_buscar_programas_exige_sesion(client):
 def test_elegir_programa_del_catalogo_llena_snies(client, borrador, tmp_path):
     call_command("importar_programas", str(_libro_snies(tmp_path / "p.xlsx", FILAS_SNIES)))
     programa = Programa.objects.get(snies="101")
-    client.post(_url(borrador), _datos_post(**{"prog-programa": str(programa.pk)}))
+    _guardar(client, borrador, _datos_post(**{"prog-programa": str(programa.pk)}))
     academicos = DatosAcademicos.objects.get(postulacion=borrador)
     assert academicos.programa == programa
     assert academicos.snies == "101"
@@ -367,7 +386,7 @@ def test_programas_de_una_institucion(client, beneficiario, persona, tmp_path):
 
 def test_programa_escrito_a_mano_no_se_acepta(client, borrador):
     datos = _datos_post(**{"prog-programa": "", "prog-programa_texto": "Algo inventado"})
-    respuesta = client.post(_url(borrador), datos)
+    respuesta = client.post(_url(borrador, "estudios"), datos)
     assert respuesta.status_code == 200
     assert "Elija el programa de la lista del SNIES." in respuesta.content.decode()
     assert not DatosAcademicos.objects.filter(postulacion=borrador).exists()
@@ -376,7 +395,7 @@ def test_programa_escrito_a_mano_no_se_acepta(client, borrador):
 def test_destino_puede_ser_cualquier_municipio(client, borrador):
     """Sin tarifa registrada se acepta el municipio; la tarifa la asigna el gestor."""
     datos = {"ben-otros": ["transporte"], "dias_clase": ["lunes"], "nequi": "3001112233"}
-    client.post(_url(borrador), _datos_post(**datos, municipio_destino="leticia"))
+    _guardar(client, borrador, _datos_post(**datos, municipio_destino="leticia"))
     f = FormularioSolicitud.objects.get(postulacion=borrador)
     assert str(f.ciudad_destino) == "Leticia - Amazonas"
     assert f.destino is None
@@ -386,9 +405,8 @@ def test_destino_puede_ser_cualquier_municipio(client, borrador):
 
 def test_municipio_inexistente_o_ambiguo(client, borrador):
     for texto in ("Ciudad Inventada", "Albania"):  # Albania existe en 3 departamentos
-        respuesta = client.post(
-            _url(borrador), _datos_post(**{"ben-otros": ["transporte"], "municipio_destino": texto})
-        )
+        _guardar(client, borrador, _datos_post(**{"ben-otros": ["transporte"]}))
+        respuesta = client.post(_url(borrador, "valores"), {"municipio_destino": texto})
         assert "Elija el municipio de la lista" in respuesta.content.decode()
 
 
@@ -397,5 +415,30 @@ def test_bogota_toma_la_tarifa_de_bogota(client, borrador):
         nombre="Bogotá", valor_recorrido=6000, vigente_desde="2026-1"
     )
     datos = {"ben-otros": ["transporte"], "dias_clase": ["lunes"], "nequi": "3001112233"}
-    client.post(_url(borrador), _datos_post(**datos, municipio_destino="Bogotá, D.C."))
+    _guardar(client, borrador, _datos_post(**datos, municipio_destino="Bogotá, D.C."))
     assert borrador.beneficios.get(tipo="transporte").destino == tarifa
+
+
+def test_fases_avanzan_en_orden_y_la_de_valores_depende_de_beneficios(client, borrador):
+    respuesta = client.post(_url(borrador, "datos"), _datos_post())
+    assert respuesta.url.endswith("?fase=hogar")
+    client.post(_url(borrador, "beneficios"), {"ben-modalidad": "", "ben-otros": []})
+    claves = [c for c, _ in formulario.fases_que_aplican(borrador)]
+    assert "valores" not in claves
+    client.post(_url(borrador, "beneficios"), {"ben-otros": ["transporte"]})
+    assert "valores" in [c for c, _ in formulario.fases_que_aplican(borrador)]
+
+
+def test_guardar_una_fase_no_borra_las_otras(client, borrador):
+    _guardar(client, borrador, _datos_post())
+    client.post(_url(borrador, "hogar"), _datos_post(estrato="3"))
+    f = FormularioSolicitud.objects.get(postulacion=borrador)
+    assert f.estrato == 3
+    assert f.eps == "EPS Ficticia"
+    assert f.declaraciones == [True] * 6
+    assert formulario.faltantes(borrador) == []
+
+
+def test_guardar_y_salir_vuelve_a_la_postulacion(client, borrador):
+    respuesta = client.post(_url(borrador, "datos"), {"eps": "EPS Ficticia", "accion": "salir"})
+    assert respuesta.url == reverse("portal:postulacion", args=[borrador.pk])

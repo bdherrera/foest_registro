@@ -451,8 +451,23 @@ button[disabled] { opacity: .5; cursor: not-allowed; }
 .resultados small { color: var(--gris); }
 .en-letras { margin: 6px 0 0; font-style: italic; }
 .aviso-exito { border-left-color: var(--exito); background: #e6f6ec; }
-.barra-guardar { position: sticky; bottom: 0; padding: 12px 0; text-align: center; background: linear-gradient(transparent, rgba(23, 42, 138, .9) 40%); }
-.barra-guardar .boton-grande { margin: 0; }
+.barra-fases { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; align-items: center; padding: 12px 0; background: linear-gradient(transparent, rgba(23, 42, 138, .9) 40%); }
+.barra-fases .boton-grande, .barra-fases .boton { margin: 0; }
+.barra-fases > :first-child:is(a) { margin-right: auto; }
+.fases { background: var(--blanco); border-radius: var(--radio); box-shadow: var(--sombra); padding: 14px 18px; margin-bottom: 16px; }
+.fases-titulo { margin: 0 0 8px; }
+.fases ol { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; padding: 0; margin: 12px 0 0; }
+.fases a { display: flex; align-items: center; gap: 6px; color: var(--tinta); text-decoration: none; font-weight: 600; font-size: .92rem; }
+.fase-numero { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--azul); color: var(--azul); background: var(--fondo-suave); font-size: .85rem; }
+.fase-completa .fase-numero { background: var(--amarillo); border-color: var(--amarillo-oscuro); color: var(--tinta); }
+.fase-actual .fase-numero { background: var(--azul); color: var(--blanco); }
+.fase-actual a { color: var(--azul); text-decoration: underline; }
+@media (max-width: 640px) {
+  .fases li:not(.fase-actual) .fase-nombre { display: none; }
+  .barra-fases { justify-content: stretch; position: static; background: none; }
+  .barra-fases .boton-grande { flex: 1 1 100%; order: -1; }
+  .barra-fases > * { flex: 1; text-align: center; }
+}
 .datos-compactos { margin-bottom: 8px; }
 @media (max-width: 640px) {
   .campos { grid-template-columns: 1fr; }

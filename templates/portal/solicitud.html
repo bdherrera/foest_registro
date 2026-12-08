@@ -6,18 +6,30 @@
 <h1 class="titulo-franja">Formulario de solicitud de beneficios</h1>
 <p class="texto-claro">GE-F041 · Convocatoria {{ postulacion.convocatoria.periodo }} · {{ postulacion.get_tramite_display }}. Puede guardar y seguir después. Lo que ya estaba en FOEST aparece diligenciado: revíselo.</p>
 
-{% if faltantes %}
-  <details class="aviso aviso-faltantes"{% if faltantes|length <= 6 %} open{% endif %}>
-    <summary>Para enviar la postulación faltan {{ faltantes|length }} dato{{ faltantes|length|pluralize }}</summary>
-    <p>{{ faltantes|join:", " }}.</p>
-  </details>
-{% else %}
+<nav class="fases" aria-label="Fases del formulario">
+  <p class="fases-titulo">Fase {{ numero_fase }} de {{ total_fases }}: <strong>{{ fase_nombre }}</strong></p>
+  <div class="progreso" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total_fases }}" aria-valuenow="{{ numero_fase }}">
+    <div class="progreso-barra" style="width: {% widthratio numero_fase total_fases 100 %}%"></div>
+  </div>
+  <ol>
+    {% for x in fases %}
+      <li class="{% if x.actual %}fase-actual{% endif %}{% if x.completa %} fase-completa{% endif %}">
+        <a href="?fase={{ x.clave }}"{% if x.actual %} aria-current="step"{% endif %}><span class="fase-numero">{% if x.completa %}✓{% else %}{{ forloop.counter }}{% endif %}</span> <span class="fase-nombre">{{ x.nombre }}</span></a>
+      </li>
+    {% endfor %}
+  </ol>
+</nav>
+
+{% if falta_fase %}
+  <div class="aviso aviso-faltantes"><span>En esta fase falta: {{ falta_fase|join:", " }}.</span></div>
+{% elif not faltantes %}
   <div class="aviso aviso-exito"><span>El formulario está completo.</span></div>
 {% endif %}
 
 <form method="post" class="solicitud" novalidate>{% csrf_token %}
 <fieldset {% if not editable %}disabled{% endif %}>
 
+{% if fase == "datos" %}
 <section class="tarjeta" id="estudiante">
   <h2>1. Datos del estudiante</h2>
   <dl class="datos datos-compactos">
@@ -45,7 +57,9 @@
     </div>
   </details>
 </section>
+{% endif %}
 
+{% if fase == "hogar" %}
 <section class="tarjeta" id="hogar">
   <h2>Trabajo y hogar</h2>
   <div class="campos">
@@ -70,7 +84,9 @@
     {% include "portal/_campo.html" with c=f.emergencia_direccion ancho=1 %}
   </div>
 </section>
+{% endif %}
 
+{% if fase == "beneficios" %}
 <section class="tarjeta" id="beneficios">
   <h2>2. Beneficios que solicita</h2>
   <div class="campos">
@@ -78,7 +94,9 @@
     {% include "portal/_campo.html" with c=beneficios_form.otros ancho=1 %}
   </div>
 </section>
+{% endif %}
 
+{% if fase == "estudios" %}
 {% if es_primera_vez %}
 <section class="tarjeta" id="bachillerato">
   <h2>Educación media (bachillerato)</h2>
@@ -128,7 +146,10 @@
     <p class="texto-suave">Debe coincidir con el certificado de notas que adjunta.</p>
   {% endif %}
 </section>
+{% endif %}
 
+{% if fase == "valores" %}
+{% if "valor_matricula" in campos_valores %}
 <section class="tarjeta" id="matricula">
   <h2>Valor de la matrícula</h2>
   <div class="campos">
@@ -137,31 +158,56 @@
   </div>
   <p class="texto-suave">Valor del pago ordinario, igual al del recibo que adjunta.</p>
 </section>
-
+{% endif %}
+{% if "dias_clase" in campos_valores %}
 <section class="tarjeta" id="transporte">
-  <h2>Subsidio de transporte y giro</h2>
+  <h2>Subsidio de transporte</h2>
   <div class="campos">
     {% include "portal/_campo.html" with c=f.dias_clase ancho=1 %}
     {% include "portal/_campo.html" with c=f.municipio_destino %}
     <datalist id="municipios">{% for m in f.municipios %}<option value="{{ m }}">{% endfor %}</datalist>
-    {% include "portal/_campo.html" with c=f.nequi %}
   </div>
   <p class="texto-suave">Los días deben coincidir con el horario de clases que adjunta.</p>
 </section>
+{% endif %}
+{% if "nequi" in campos_valores %}
+<section class="tarjeta" id="giro">
+  <h2>Giro de los recursos</h2>
+  <div class="campos">
+    {% include "portal/_campo.html" with c=f.nequi %}
+  </div>
+</section>
+{% endif %}
+{% endif %}
 
+{% if fase == "declaraciones" %}
 <section class="tarjeta" id="declaraciones">
   <h2>3. Declaraciones</h2>
   <div class="campos">
     {% for c in declaraciones_form %}{% include "portal/_campo.html" with c=c ancho=1 %}{% endfor %}
   </div>
 </section>
+{% if faltantes %}
+  <section class="tarjeta">
+    <h2>Antes de terminar</h2>
+    <p>Aún faltan datos en estas fases:</p>
+    <ul>
+      {% for x in fases %}{% if not x.completa and not x.actual %}<li><a href="?fase={{ x.clave }}">{{ x.nombre }}</a></li>{% endif %}{% endfor %}
+    </ul>
+  </section>
+{% endif %}
+{% endif %}
 
 </fieldset>
-{% if editable %}
-  <div class="barra-guardar">
-    <button type="submit" class="boton-grande">Guardar formulario</button>
-  </div>
-{% endif %}
+<div class="barra-fases">
+  {% if anterior %}<a class="boton boton-secundario" href="?fase={{ anterior }}">← Anterior</a>{% endif %}
+  {% if editable %}
+    <button type="submit" name="accion" value="salir" class="boton boton-secundario">Guardar y salir</button>
+    <button type="submit" name="accion" value="seguir" class="boton-grande">{% if siguiente %}Guardar y continuar →{% else %}Guardar y terminar{% endif %}</button>
+  {% elif siguiente %}
+    <a class="boton" href="?fase={{ siguiente }}">Siguiente →</a>
+  {% endif %}
+</div>
 </form>
 <script src="{% static 'js/solicitud.js' %}" defer></script>
 {% endblock %}

@@ -9,10 +9,11 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET
 
 from apps.catalogos.models import Institucion, Programa
-from apps.convocatorias.models import Tramite
+from apps.convocatorias.models import TipoBeneficio, Tramite
 from apps.nucleo.models import RegistroAuditoria
 
 from . import formulario
@@ -28,16 +29,62 @@ from .models import DatosAcademicos
 from .permisos import persona_requerida
 from .vistas_portal import _mi_postulacion
 
-SECCIONES = [
-    ("estudiante", "1. Datos del estudiante"),
-    ("hogar", "Trabajo, hogar y contacto de emergencia"),
-    ("beneficios", "2. Beneficios que solicita"),
-    ("bachillerato", "Educación media (bachillerato)"),
-    ("programa", "Programa de educación superior"),
-    ("matricula", "Valor de la matrícula"),
-    ("transporte", "Subsidio de transporte y giro"),
-    ("declaraciones", "3. Declaraciones"),
-]
+CAMPOS_FASE = {
+    "datos": [
+        "lugar_expedicion",
+        "estado_civil",
+        "eps",
+        "afiliacion_eps",
+        "sisben_categoria",
+        "sisben_fecha_encuesta",
+        "otros_apoyos",
+        "otro_apoyo_cual",
+        "grupos_poblacionales",
+        "grupo_otro",
+        "autoriza_datos_sensibles",
+    ],
+    "hogar": [
+        "trabaja",
+        "sector_laboral",
+        "empresa",
+        "cargo",
+        "vivienda",
+        "tiempo_vivienda",
+        "estrato",
+        "personas_a_cargo",
+        "personas_hogar",
+        "emergencia_nombre",
+        "emergencia_parentesco",
+        "emergencia_telefono",
+        "emergencia_cedula",
+        "emergencia_ocupacion",
+        "emergencia_correo",
+        "emergencia_direccion",
+    ],
+    "estudios": [
+        "colegio",
+        "fecha_grado",
+        "icfes_puntaje",
+        "icfes_anio",
+        "promedio_once",
+        "puesto_once",
+    ],
+}
+
+
+def _campos_valores(tipos: set[str]) -> list[str]:
+    campos = []
+    if tipos & {TipoBeneficio.MATRICULA, TipoBeneficio.INCENTIVO}:
+        campos.append("valor_matricula")
+    if TipoBeneficio.TRANSPORTE in tipos:
+        campos += ["dias_clase", "municipio_destino"]
+    if tipos & set(formulario.CON_GIRO):
+        campos.append("nequi")
+    return campos
+
+
+def _fase_inicial(fases, falta) -> str:
+    return next((c for c, _ in fases if falta[c]), fases[0][0])
 
 
 @persona_requerida
@@ -45,55 +92,81 @@ def solicitud(request: HttpRequest, pk) -> HttpResponse:
     postulacion = _mi_postulacion(request, pk)
     editable = formulario.editable(postulacion)
     datos = formulario.obtener(postulacion)
+    fases = formulario.fases_que_aplican(postulacion)
+    claves = [c for c, _ in fases]
+    falta = formulario.faltantes_por_fase(postulacion)
+    fase = request.GET.get("fase") or _fase_inicial(fases, falta)
+    if fase not in claves:
+        return redirect(f"{reverse('portal:solicitud', args=[pk])}?fase={claves[0]}")
+    indice = claves.index(fase)
+    tipos = set(postulacion.beneficios.values_list("tipo", flat=True))
     academicos = DatosAcademicos.objects.filter(postulacion=postulacion).first()
-    periodo = postulacion.convocatoria.periodo
-    inicial_beneficios = {
-        "modalidad": formulario.modalidad_actual(postulacion),
-        "otros": list(
-            postulacion.beneficios.filter(
-                tipo__in=[t for t, _ in formulario.OTROS_SUBSIDIOS]
-            ).values_list("tipo", flat=True)
-        ),
+    es_primera_vez = postulacion.tramite == Tramite.PRIMERA_VEZ
+
+    campos = _campos_valores(tipos) if fase == "valores" else CAMPOS_FASE.get(fase, [])
+    if fase == "estudios" and not es_primera_vez:
+        campos = []
+    usa = {
+        "solicitud": bool(campos),
+        "programa": fase == "estudios",
+        "beneficios": fase == "beneficios",
+        "declaraciones": fase == "declaraciones",
     }
-    inicial_declaraciones = {f"d{i}": bool(v) for i, v in enumerate(datos.declaraciones, start=1)}
-    if request.method == "POST" and editable:
-        solicitud_form = SolicitudForm(request.POST, instance=datos, periodo=periodo)
-        programa_form = ProgramaForm(request.POST, instance=academicos, prefix="prog")
-        beneficios_form = BeneficiosForm(request.POST, prefix="ben")
-        declaraciones_form = DeclaracionesForm(request.POST, prefix="dec")
-        formularios = [solicitud_form, programa_form, beneficios_form, declaraciones_form]
-        if all(f.is_valid() for f in formularios):
+    periodo = postulacion.convocatoria.periodo
+    envio = request.POST if request.method == "POST" and editable else None
+    solicitud_form = SolicitudForm(envio, instance=datos, periodo=periodo, campos=campos)
+    programa_form = ProgramaForm(envio, instance=academicos, prefix="prog")
+    beneficios_form = BeneficiosForm(
+        envio,
+        prefix="ben",
+        initial={
+            "modalidad": formulario.modalidad_actual(postulacion),
+            "otros": [t for t in tipos if t in dict(formulario.OTROS_SUBSIDIOS)],
+        },
+    )
+    declaraciones_form = DeclaracionesForm(
+        envio,
+        prefix="dec",
+        initial={f"d{i}": bool(v) for i, v in enumerate(datos.declaraciones, start=1)},
+    )
+    formularios = {
+        "solicitud": solicitud_form,
+        "programa": programa_form,
+        "beneficios": beneficios_form,
+        "declaraciones": declaraciones_form,
+    }
+    if envio is not None:
+        activos = [formularios[k] for k, v in usa.items() if v]
+        if all(f.is_valid() for f in activos):
             with transaction.atomic():
-                datos = solicitud_form.save(commit=False)
-                datos.declaraciones = declaraciones_form.como_lista()
-                datos.save()
-                academicos = programa_form.save(commit=False)
-                academicos.postulacion = postulacion
-                academicos.save()
-                formulario.guardar_beneficios(
-                    postulacion,
-                    beneficios_form.cleaned_data["modalidad"],
-                    beneficios_form.cleaned_data["otros"],
-                )
+                if usa["solicitud"] or usa["declaraciones"]:
+                    datos = solicitud_form.save(commit=False) if usa["solicitud"] else datos
+                    if usa["declaraciones"]:
+                        datos.declaraciones = declaraciones_form.como_lista()
+                    datos.save()
+                if usa["programa"]:
+                    academicos = programa_form.save(commit=False)
+                    academicos.postulacion = postulacion
+                    academicos.save()
+                if usa["beneficios"]:
+                    formulario.guardar_beneficios(
+                        postulacion,
+                        beneficios_form.cleaned_data["modalidad"],
+                        beneficios_form.cleaned_data["otros"],
+                    )
+                else:
+                    formulario.sincronizar_calculo(postulacion)
                 RegistroAuditoria.objects.create(
                     usuario=request.user,
                     accion="formulario.guardar",
                     objeto_tipo="postulaciones.Postulacion",
                     objeto_id=str(postulacion.pk),
+                    despues={"fase": fase},
                     ip=request.META.get("REMOTE_ADDR"),
                 )
-            falta = formulario.faltantes(postulacion)
-            if falta:
-                messages.success(request, "Formulario guardado. Puede seguir más tarde.")
-                return redirect("portal:solicitud", pk=pk)
-            messages.success(request, "Formulario completo. Ahora cargue los documentos.")
-            return redirect("portal:postulacion", pk=pk)
-        messages.error(request, "Revise los campos marcados. No se guardó nada.")
-    else:
-        solicitud_form = SolicitudForm(instance=datos, periodo=periodo)
-        programa_form = ProgramaForm(instance=academicos, prefix="prog")
-        beneficios_form = BeneficiosForm(initial=inicial_beneficios, prefix="ben")
-        declaraciones_form = DeclaracionesForm(initial=inicial_declaraciones, prefix="dec")
+            return _despues_de_guardar(request, postulacion, fase)
+        messages.error(request, "Revise los campos marcados. No se guardó esta parte.")
+
     return render(
         request,
         "portal/solicitud.html",
@@ -104,13 +177,42 @@ def solicitud(request: HttpRequest, pk) -> HttpResponse:
             "programa_form": programa_form,
             "beneficios_form": beneficios_form,
             "declaraciones_form": declaraciones_form,
-            "es_primera_vez": postulacion.tramite == Tramite.PRIMERA_VEZ,
+            "es_primera_vez": es_primera_vez,
+            "fase": fase,
+            "fase_nombre": fases[indice][1],
+            "numero_fase": indice + 1,
+            "total_fases": len(fases),
+            "anterior": claves[indice - 1] if indice else None,
+            "siguiente": claves[indice + 1] if indice + 1 < len(claves) else None,
+            "fases": [
+                {"clave": c, "nombre": n, "completa": not falta[c], "actual": c == fase}
+                for c, n in fases
+            ],
+            "falta_fase": falta[fase],
             "faltantes": formulario.faltantes(postulacion),
+            "campos_valores": campos if fase == "valores" else [],
             "valor_en_letras": formulario.en_letras(datos.valor_matricula),
             "contacto": request.persona.contactos.order_by("-actualizado_en").first(),
-            "secciones": SECCIONES,
         },
     )
+
+
+def _despues_de_guardar(request: HttpRequest, postulacion, fase: str) -> HttpResponse:
+    """Pasa a la siguiente fase; al final, a la postulación si ya no falta nada."""
+    url = reverse("portal:solicitud", args=[postulacion.pk])
+    claves = [c for c, _ in formulario.fases_que_aplican(postulacion)]
+    if request.POST.get("accion") == "salir":
+        messages.success(request, "Guardado. Puede seguir más tarde.")
+        return redirect("portal:postulacion", pk=postulacion.pk)
+    if fase in claves and claves.index(fase) + 1 < len(claves):
+        return redirect(f"{url}?fase={claves[claves.index(fase) + 1]}")
+    falta = formulario.faltantes_por_fase(postulacion)
+    pendiente = next((c for c in claves if falta[c]), None)
+    if pendiente:
+        messages.error(request, "Guardado, pero aún faltan datos en la fase marcada.")
+        return redirect(f"{url}?fase={pendiente}")
+    messages.success(request, "Formulario completo. Ahora cargue los documentos.")
+    return redirect("portal:postulacion", pk=postulacion.pk)
 
 
 @persona_requerida
