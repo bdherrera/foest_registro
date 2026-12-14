@@ -154,7 +154,7 @@
   <h2>Valor de la matrícula</h2>
   <div class="campos">
     {% include "portal/_campo.html" with c=f.valor_matricula %}
-    <div class="campo"><label>En letras</label><p class="en-letras" id="valor-letras">{{ valor_en_letras|default:"—" }}</p></div>
+    <div class="campo"><label for="valor-letras">En letras</label><output class="en-letras" id="valor-letras">{{ valor_en_letras|default:"—" }}</output></div>
   </div>
   <p class="texto-suave">Valor del pago ordinario, igual al del recibo que adjunta.</p>
 </section>

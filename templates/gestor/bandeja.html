@@ -9,6 +9,13 @@
       <input type="search" id="buscar" name="q" value="{{ q }}" placeholder="Documento, apellido o radicado">
     </div>
     <div>
+      <label for="filtro-periodo">Convocatoria</label>
+      <select id="filtro-periodo" name="periodo">
+        <option value="">Todas</option>
+        {% for c in convocatorias %}<option value="{{ c.periodo }}"{% if c.periodo == periodo %} selected{% endif %}>{{ c.periodo }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
       <label for="filtro-estado">Estado</label>
       <select id="filtro-estado" name="estado">
         <option value="">Pendientes de gestión</option>
@@ -16,6 +23,7 @@
       </select>
     </div>
     <button type="submit">Filtrar</button>
+    <button type="submit" formaction="{% url 'gestor:exportar' %}" class="boton-secundario" title="Con el estado en «Pendientes de gestión» se exporta todo lo presentado">Exportar a Excel</button>
   </form>
   <div class="tabla-contenedor">
     <table class="tabla-tarjetas">

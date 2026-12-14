@@ -7,9 +7,11 @@ from django.db.models import Count, Q
 from django.http import FileResponse, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_POST
 
+from apps.convocatorias.models import Convocatoria
 from apps.nucleo.estados import TransicionNoPermitida
 from apps.nucleo.models import RegistroAuditoria
 from apps.postulaciones import calculos, servicios
@@ -22,6 +24,7 @@ from apps.postulaciones.models import (
     EstadoPostulacion,
     Postulacion,
 )
+from apps.reportes import exportar as exportar_excel
 
 from .formularios import CalculoForm, RevisionForm, TramiteForm
 from .permisos import gestor_requerido
@@ -37,38 +40,83 @@ def _ip(request: HttpRequest) -> str | None:
 @gestor_requerido
 @require_GET
 def bandeja(request: HttpRequest) -> HttpResponse:
-    estado = request.GET.get("estado", "")
-    buscar = request.GET.get("q", "").strip()
-    postulaciones = (
-        Postulacion.objects.select_related("persona", "convocatoria")
-        .annotate(
+    filtros = _filtros(request)
+    postulaciones = _filtrar(
+        Postulacion.objects.select_related("persona", "convocatoria").annotate(
             por_revisar=Count(
                 "documentos", filter=Q(documentos__estado=EstadoDocumento.EN_REVISION)
             )
-        )
-        .order_by("fecha_presentacion")
-    )
-    if estado in P.values:
-        postulaciones = postulaciones.filter(estado=estado)
-    else:
+        ),
+        filtros,
         # Lo importado de las bases históricas no es trabajo pendiente.
-        postulaciones = postulaciones.filter(estado__in=EN_BANDEJA, importada=False)
-    if buscar:
-        postulaciones = postulaciones.filter(
-            Q(persona__numero_documento__icontains=buscar)
-            | Q(persona__apellidos__icontains=buscar)
-            | Q(numero_radicado__icontains=buscar)
-        )
+        por_defecto=Q(estado__in=EN_BANDEJA, importada=False),
+    ).order_by("fecha_presentacion")
     return render(
         request,
         "gestor/bandeja.html",
         {
             "postulaciones": postulaciones[:200],
             "estados": P.choices,
-            "estado": estado,
-            "q": buscar,
+            "convocatorias": Convocatoria.objects.order_by("-periodo"),
+            **filtros,
         },
     )
+
+
+def _filtros(request: HttpRequest) -> dict[str, str]:
+    return {
+        "estado": request.GET.get("estado", ""),
+        "q": request.GET.get("q", "").strip(),
+        "periodo": request.GET.get("periodo", ""),
+    }
+
+
+def _filtrar(postulaciones, filtros: dict[str, str], por_defecto: Q):
+    if filtros["estado"] in P.values:
+        postulaciones = postulaciones.filter(estado=filtros["estado"])
+    else:
+        postulaciones = postulaciones.filter(por_defecto)
+    if filtros["periodo"]:
+        postulaciones = postulaciones.filter(convocatoria__periodo=filtros["periodo"])
+    if buscar := filtros["q"]:
+        postulaciones = postulaciones.filter(
+            Q(persona__numero_documento__icontains=buscar)
+            | Q(persona__apellidos__icontains=buscar)
+            | Q(numero_radicado__icontains=buscar)
+        )
+    return postulaciones
+
+
+@gestor_requerido
+@require_GET
+def exportar(request: HttpRequest) -> HttpResponse:
+    """Excel con el formato de la base de datos oficial; respeta los filtros de la bandeja."""
+    filtros = _filtros(request)
+    # Sin estado elegido se exporta todo lo presentado (no borradores ni históricos).
+    postulaciones = _filtrar(
+        Postulacion.objects.all(),
+        filtros,
+        por_defecto=~Q(estado=P.BORRADOR) & Q(importada=False),
+    ).order_by("fecha_presentacion", "persona__apellidos")
+    periodo = filtros["periodo"] or "todas las convocatorias"
+    contenido = exportar_excel.libro(
+        postulaciones, f"BASE DE DATOS POSTULACIONES FOEST {periodo.upper()}"
+    )
+    RegistroAuditoria.objects.create(
+        usuario=request.user,
+        accion="postulaciones.exportar",
+        objeto_tipo="postulaciones.Postulacion",
+        objeto_id="",
+        despues={**filtros, "filas": postulaciones.count()},
+        ip=request.META.get("REMOTE_ADDR"),
+    )
+    nombre = f"FOEST {filtros['periodo'] or 'postulaciones'} {timezone.localdate():%Y-%m-%d}.xlsx"
+    respuesta = HttpResponse(
+        contenido,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+    return respuesta
 
 
 @gestor_requerido
