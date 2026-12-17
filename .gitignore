@@ -17,6 +17,9 @@ db.sqlite3
 # Entorno
 .env
 
+# Celery beat: archivo local donde guarda cuándo corrió cada tarea programada
+celerybeat-schedule*
+
 # Datos reales: NUNCA al repositorio (bases FOEST, SISBÉN, soportes)
 *.xlsx
 *.xls
