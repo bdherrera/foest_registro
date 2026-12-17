@@ -449,7 +449,7 @@ button[disabled] { opacity: .5; cursor: not-allowed; }
 .resultados button { all: unset; box-sizing: border-box; display: flex; flex-direction: column; width: 100%; padding: 8px 12px; cursor: pointer; }
 .resultados button:hover, .resultados button:focus { background: var(--fondo-suave); outline: 2px solid var(--azul); }
 .resultados small { color: var(--gris); }
-.en-letras { margin: 6px 0 0; font-style: italic; }
+.en-letras { display: block; margin: 6px 0 0; font-style: italic; }
 .aviso-exito { border-left-color: var(--exito); background: #e6f6ec; }
 .barra-fases { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; align-items: center; padding: 12px 0; background: linear-gradient(transparent, rgba(23, 42, 138, .9) 40%); }
 .barra-fases .boton-grande, .barra-fases .boton { margin: 0; }
