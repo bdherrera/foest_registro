@@ -15,7 +15,7 @@ docker compose -f docker-compose.prod.yml exec -T db \
   pg_dump -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" --format=custom > "${ARCHIVO}"
 echo "Respaldo listo: ${ARCHIVO}"
 
-if [ -n "${RESPALDO_BUCKET:-}" ]; then
+if [[ -n "${RESPALDO_BUCKET:-}" ]]; then
   aws s3 cp "${ARCHIVO}" "s3://${RESPALDO_BUCKET}/postgres/" --sse AES256
   echo "Copiado a s3://${RESPALDO_BUCKET}/postgres/"
 fi
