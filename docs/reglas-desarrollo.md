@@ -42,5 +42,5 @@
 - Reintegro conserva el régimen anterior si sigue amparado por la transición. Diploma, ICFES y escolaridad no se repiten; la cédula solo si cambió.
 - La radicación de la carpeta física es un proceso aparte de la Alcaldía. El sistema solo registra el número del sticker, fecha, número de carpeta y quién recibió; es obligatorio antes de "Cumple".
 - El formulario se firma en físico y el beneficiario sube el escaneado firmado.
-- El beneficiario ingresa con correo y código de verificación.
+- El beneficiario ingresa con su documento de identidad, su correo y un código de verificación enviado al correo. El documento debe ser el de la cuenta de ese correo.
 - El borrado automático de archivos rechazados queda **apagado** hasta que archivo y jurídica confirmen el plazo.

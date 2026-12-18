@@ -1,4 +1,4 @@
-"""Ingreso por correo con código y vinculación con la persona."""
+"""Ingreso con documento, correo y código, y vinculación con la persona."""
 
 import datetime
 import re
@@ -180,7 +180,14 @@ def test_rechaza_persona_que_ya_tiene_cuenta(persona, otro_beneficiario):
 
 @pytest.mark.django_db
 def test_flujo_completo_por_las_vistas(client):
-    respuesta = client.post(reverse("acceso:ingreso"), {"correo": "flujo@ejemplo.com"})
+    respuesta = client.post(
+        reverse("acceso:ingreso"),
+        {
+            "tipo_documento": "CC",
+            "numero_documento": "1.000.000.003",
+            "correo": "flujo@ejemplo.com",
+        },
+    )
     assert respuesta.url == reverse("acceso:codigo")
     respuesta = client.post(reverse("acceso:codigo"), {"codigo": _codigo_enviado()})
     assert respuesta.url == reverse("acceso:vincular")
@@ -188,8 +195,6 @@ def test_flujo_completo_por_las_vistas(client):
     respuesta = client.post(
         reverse("acceso:vincular"),
         {
-            "tipo_documento": "CC",
-            "numero_documento": "1000000003",
             "fecha_nacimiento": "2005-01-02",
             "fecha_expedicion": "2023-01-10",
             "nombres": "Flujo",
@@ -199,6 +204,15 @@ def test_flujo_completo_por_las_vistas(client):
     )
     assert respuesta.url == reverse("portal:inicio")
     assert client.get(reverse("portal:inicio")).status_code == 200
+    persona = Persona.objects.get(usuario__email="flujo@ejemplo.com")
+    assert (persona.tipo_documento, persona.numero_documento) == ("CC", "1000000003")
+
+
+@pytest.mark.django_db
+def test_ingreso_exige_documento(client):
+    respuesta = client.post(reverse("acceso:ingreso"), {"correo": "a@ejemplo.com"})
+    assert respuesta.status_code == 200
+    assert not mail.outbox
 
 
 @pytest.mark.django_db
@@ -245,8 +259,11 @@ def _registrada(correo="registrada@ejemplo.com", numero="1000000077"):
     return persona
 
 
-def _entrar(client, correo):
-    client.post(reverse("acceso:ingreso"), {"correo": correo})
+def _entrar(client, correo, numero="1000000077", tipo="CC"):
+    client.post(
+        reverse("acceso:ingreso"),
+        {"tipo_documento": tipo, "numero_documento": numero, "correo": correo},
+    )
     return client.post(reverse("acceso:codigo"), {"codigo": _codigo_enviado()})
 
 
@@ -257,8 +274,7 @@ def test_correo_registrado_solo_pide_confirmar(client):
     assert respuesta.url == reverse("acceso:confirmar")
     pagina = client.get(reverse("acceso:confirmar")).content.decode()
     assert "M**** I********" in pagina
-    assert "CC ******0077" in pagina
-    assert "1000000077" not in pagina
+    assert "CC 1000000077" in pagina
     respuesta = client.post(reverse("acceso:confirmar"), {"acepta_tratamiento_datos": "on"})
     assert respuesta.url == reverse("portal:inicio")
     persona.refresh_from_db()
@@ -277,10 +293,43 @@ def test_confirmar_exige_autorizacion_de_datos(client):
 
 
 @pytest.mark.django_db
-def test_correo_compartido_por_dos_personas_usa_el_formulario(client):
+def test_correo_compartido_por_dos_personas_confirma_la_del_documento(client):
     _registrada(numero="1000000077")
-    _registrada(numero="1000000078")
-    assert _entrar(client, "registrada@ejemplo.com").url == reverse("acceso:vincular")
+    segunda = _registrada(numero="1000000078")
+    assert _entrar(client, "registrada@ejemplo.com", "1000000078").url == reverse(
+        "acceso:confirmar"
+    )
+    client.post(reverse("acceso:confirmar"), {"acepta_tratamiento_datos": "on"})
+    segunda.refresh_from_db()
+    assert segunda.usuario.email == "registrada@ejemplo.com"
+
+
+@pytest.mark.django_db
+def test_correo_registrado_con_otro_documento_usa_el_formulario(client):
+    persona = _registrada(numero="1000000077")
+    assert _entrar(client, "registrada@ejemplo.com", "1000000099").url == reverse("acceso:vincular")
+    assert client.get(reverse("acceso:confirmar")).url == reverse("acceso:vincular")
+    persona.refresh_from_db()
+    assert persona.usuario is None
+
+
+@pytest.mark.django_db
+def test_documento_registrado_con_otro_correo_pide_fechas(client):
+    persona = _registrada(correo="otro@ejemplo.com")
+    assert _entrar(client, "nuevo@ejemplo.com").url == reverse("acceso:vincular")
+    datos = {
+        "fecha_nacimiento": "2003-04-05",
+        "fecha_expedicion": "2021-04-06",
+        "nombres": "Marta",
+        "apellidos": "Importada",
+        "acepta_tratamiento_datos": "on",
+    }
+    client.post(reverse("acceso:vincular"), {**datos, "fecha_nacimiento": "2003-04-06"})
+    persona.refresh_from_db()
+    assert persona.usuario is None
+    assert client.post(reverse("acceso:vincular"), datos).url == reverse("portal:inicio")
+    persona.refresh_from_db()
+    assert persona.usuario.email == "nuevo@ejemplo.com"
 
 
 @pytest.mark.django_db
@@ -288,7 +337,7 @@ def test_persona_que_ya_tiene_cuenta_no_se_ofrece(client, beneficiario):
     persona = _registrada()
     persona.usuario = beneficiario
     persona.save()
-    assert _entrar(client, "registrada@ejemplo.com").url == reverse("acceso:vincular")
+    assert _entrar(client, "registrada@ejemplo.com").url == reverse("acceso:ingreso")
 
 
 @pytest.mark.django_db
@@ -298,3 +347,64 @@ def test_la_segunda_vez_entra_directo(client):
     client.post(reverse("acceso:confirmar"), {"acepta_tratamiento_datos": "on"})
     client.logout()
     assert _entrar(client, "registrada@ejemplo.com").url == reverse("portal:inicio")
+
+
+# --- El documento debe corresponder a la cuenta del correo ------------------------------------
+
+
+@pytest.mark.django_db
+def test_cuenta_vinculada_entra_con_su_documento(client, persona):
+    respuesta = _entrar(client, "ana@ejemplo.com", "1.000.000.001")
+    assert respuesta.url == reverse("portal:inicio")
+
+
+@pytest.mark.django_db
+def test_cuenta_vinculada_con_otro_documento_no_entra(client, persona):
+    respuesta = _entrar(client, "ana@ejemplo.com", "1000000999")
+    assert respuesta.url == reverse("acceso:ingreso")
+    assert client.get(reverse("portal:inicio")).status_code == 302
+    pagina = client.get(reverse("acceso:ingreso")).content.decode()
+    assert "registrado con otro documento" in pagina
+    assert RegistroAuditoria.objects.filter(accion="acceso.documento_no_corresponde").exists()
+
+
+@pytest.mark.django_db
+def test_cuenta_vinculada_entra_con_su_documento_anterior(client, persona):
+    from apps.nucleo.models import DocumentoIdentidadHistorico
+
+    DocumentoIdentidadHistorico.objects.create(
+        persona=persona,
+        tipo_documento="TI",
+        numero_documento="98031512345",
+        fecha_cambio=datetime.date(2022, 3, 20),
+    )
+    respuesta = _entrar(client, "ana@ejemplo.com", "98031512345", tipo="TI")
+    assert respuesta.url == reverse("portal:inicio")
+
+
+@pytest.mark.django_db
+def test_documento_con_cuenta_de_otro_correo_no_entra(client, persona):
+    respuesta = _entrar(client, "intruso@ejemplo.com", persona.numero_documento)
+    assert respuesta.url == reverse("acceso:ingreso")
+    pagina = client.get(reverse("acceso:ingreso")).content.decode()
+    assert "ya tiene una cuenta con otro correo" in pagina
+    assert client.get(reverse("portal:inicio")).status_code == 302
+
+
+@pytest.mark.django_db
+def test_ti_registrada_entra_con_cc_del_mismo_numero(client):
+    persona = _registrada()
+    Persona.objects.filter(pk=persona.pk).update(tipo_documento="TI")
+    assert _entrar(client, "registrada@ejemplo.com", tipo="CC").url == reverse("acceso:confirmar")
+    client.post(reverse("acceso:confirmar"), {"acepta_tratamiento_datos": "on"})
+    persona.refresh_from_db()
+    assert persona.tipo_documento == "CC"
+    previo = persona.documentos_previos.get()
+    assert (previo.tipo_documento, previo.numero_documento) == ("TI", "1000000077")
+
+
+@pytest.mark.django_db
+def test_sesion_sin_documento_vuelve_a_ingresar(client, beneficiario):
+    client.force_login(beneficiario)
+    assert client.get(reverse("acceso:vincular")).url == reverse("acceso:ingreso")
+    assert client.get(reverse("portal:inicio")).status_code == 302

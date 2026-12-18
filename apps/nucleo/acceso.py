@@ -1,4 +1,4 @@
-"""Ingreso del beneficiario con correo y código de un solo uso, y vinculación con su persona."""
+"""Ingreso del beneficiario con documento, correo y código de un solo uso, y vinculación."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import roles
-from .models import CodigoAcceso, Persona, RegistroAuditoria, Usuario
+from .models import CodigoAcceso, DocumentoIdentidadHistorico, Persona, RegistroAuditoria, Usuario
 
 VIGENCIA_CODIGO = datetime.timedelta(minutes=10)
 MAX_INTENTOS = 5
@@ -36,6 +36,10 @@ class CodigoInvalido(Exception):
     pass
 
 
+class DocumentoNoCorresponde(Exception):
+    """El documento escrito no es el de la cuenta de ese correo."""
+
+
 class VinculacionRechazada(Exception):
     """No se puede vincular la cuenta con esa persona: debe acudir a FOEST."""
 
@@ -47,6 +51,11 @@ def _huella(correo: str, codigo: str) -> str:
 
 def _normalizar(correo: str) -> str:
     return correo.strip().lower()
+
+
+def normalizar_documento(numero: str) -> str:
+    """Quita puntos, guiones y espacios: '1.000.000-002' -> '1000000002'."""
+    return "".join(ch for ch in numero if ch.isalnum()).upper()
 
 
 def _contar(clave: str, ventana: int) -> int:
@@ -154,16 +163,12 @@ def vincular_persona(usuario: Usuario, datos: DatosVinculacion, ip: str | None =
     Una persona importada se vincula solo si sus fechas registradas coinciden y no tiene otra
     cuenta. Así nadie toma el expediente de otro conociendo solo la cédula.
     """
-    numero = "".join(ch for ch in datos.numero_documento if ch.isalnum()).upper()
+    numero = normalizar_documento(datos.numero_documento)
     rechazada: Persona | None = None
     with transaction.atomic():
         if Persona.objects.filter(usuario=usuario).exists():
             raise VinculacionRechazada("Esta cuenta ya está vinculada a una persona.")
-        persona = (
-            Persona.objects.select_for_update()
-            .filter(tipo_documento=datos.tipo_documento, numero_documento=numero)
-            .first()
-        )
+        persona = persona_por_documento(datos.tipo_documento, numero, para_actualizar=True)
         if persona is None:
             persona = Persona(
                 tipo_documento=datos.tipo_documento,
@@ -179,6 +184,7 @@ def vincular_persona(usuario: Usuario, datos: DatosVinculacion, ip: str | None =
         else:
             if persona.fecha_expedicion is None:
                 persona.fecha_expedicion = datos.fecha_expedicion
+            _actualizar_tipo_documento(persona, datos.tipo_documento)
             accion = "persona.vinculada"
         if rechazada is None:
             persona.usuario = usuario
@@ -215,6 +221,94 @@ def _fechas_coinciden(persona: Persona, datos: DatosVinculacion) -> bool:
     return bool(registradas) and all(a == b for a, b in registradas)
 
 
+# --- Documento con el que ingresa ---------------------------------------------------------------
+
+
+def persona_por_documento(
+    tipo: str, numero: str, *, para_actualizar: bool = False
+) -> Persona | None:
+    """Persona con ese número. Prefiere el mismo tipo; si no, acepta otro tipo con el mismo número
+    (la T.I. pasa a C.C. con el mismo número) siempre que sea una sola persona."""
+    numero = normalizar_documento(numero)
+    consulta = Persona.objects.filter(numero_documento=numero)
+    if para_actualizar:
+        consulta = consulta.select_for_update()
+    candidatas = list(consulta[:3])
+    exacta = next((p for p in candidatas if p.tipo_documento == tipo), None)
+    if exacta is not None:
+        return exacta
+    return candidatas[0] if len(candidatas) == 1 else None
+
+
+def _documento_es_de(persona: Persona, numero: str) -> bool:
+    """El número es el actual de la persona o uno anterior (por ejemplo su T.I.)."""
+    numero = normalizar_documento(numero)
+    if persona.numero_documento == numero:
+        return True
+    return persona.documentos_previos.filter(numero_documento=numero).exists()
+
+
+def _actualizar_tipo_documento(persona: Persona, tipo: str) -> None:
+    """Si ingresó con otro tipo para el mismo número (T.I. -> C.C.), guarda el anterior."""
+    if persona.tipo_documento != tipo:
+        DocumentoIdentidadHistorico.objects.create(
+            persona=persona,
+            tipo_documento=persona.tipo_documento,
+            numero_documento=persona.numero_documento,
+            fecha_cambio=timezone.localdate(),
+        )
+        persona.tipo_documento = tipo
+
+
+def verificar_documento(usuario: Usuario, tipo: str, numero: str, ip: str | None = None) -> None:
+    """Confirma que el documento escrito al ingresar corresponde a la cuenta de ese correo.
+
+    Se llama después del código, cuando ya se probó que quien ingresa controla el correo.
+    - Cuenta ya vinculada: el número debe ser el de su persona (actual o anterior).
+    - Cuenta sin vincular: el documento no puede pertenecer a una persona con otra cuenta.
+    """
+    persona = Persona.objects.filter(usuario=usuario).first()
+    if persona is not None:
+        if _documento_es_de(persona, numero):
+            return
+        mensaje = (
+            "Este correo está registrado con otro documento. Revise el número o acuda a FOEST."
+        )
+    else:
+        otra = persona_por_documento(tipo, numero)
+        if otra is None or otra.usuario_id is None:
+            return
+        persona = otra
+        mensaje = (
+            "Este documento ya tiene una cuenta con otro correo. Ingrese con ese correo "
+            "o acuda a FOEST para cambiarlo."
+        )
+    RegistroAuditoria.objects.create(
+        usuario=usuario,
+        accion="acceso.documento_no_corresponde",
+        objeto_tipo="nucleo.Persona",
+        objeto_id=str(persona.pk),
+        ip=ip,
+    )
+    raise DocumentoNoCorresponde(mensaje)
+
+
+def persona_para_confirmar(tipo: str, numero: str, correo: str) -> Persona | None:
+    """Persona sin cuenta con ese documento y cuyo correo registrado en FOEST es este.
+
+    Documento y correo coinciden con las bases, y el código probó que controla el correo:
+    basta con que confirme con un botón.
+    """
+    persona = persona_por_documento(tipo, numero)
+    if persona is None or persona.usuario_id is not None:
+        return None
+    correo = _normalizar(correo)
+    coincide = persona.contactos.filter(
+        Q(correo_1__iexact=correo) | Q(correo_2__iexact=correo)
+    ).exists()
+    return persona if coincide else None
+
+
 # --- Persona ya registrada en FOEST con este correo -------------------------------------------
 
 
@@ -233,19 +327,20 @@ def persona_por_correo(correo: str) -> Persona | None:
     return candidatas[0] if len(candidatas) == 1 else None
 
 
-def vincular_por_correo(usuario: Usuario, ip: str | None = None) -> Persona:
-    """Vincula la cuenta con la persona registrada con su correo, tras confirmar y autorizar."""
+def vincular_por_correo(usuario: Usuario, tipo: str, numero: str, ip: str | None = None) -> Persona:
+    """Vincula la cuenta con la persona de ese documento y correo, tras confirmar y autorizar."""
     with transaction.atomic():
         if Persona.objects.filter(usuario=usuario).exists():
             raise VinculacionRechazada("Esta cuenta ya está vinculada a una persona.")
-        persona = persona_por_correo(usuario.email)
+        persona = persona_para_confirmar(tipo, numero, usuario.email)
         if persona is None:
             raise VinculacionRechazada(
-                "No encontramos un registro con su correo. Complete sus datos."
+                "No encontramos un registro con su documento y correo. Complete sus datos."
             )
         persona = Persona.objects.select_for_update().get(pk=persona.pk)
         if persona.usuario_id is not None:
             raise VinculacionRechazada("Este registro ya tiene una cuenta. Acuda a FOEST.")
+        _actualizar_tipo_documento(persona, tipo)
         persona.usuario = usuario
         persona.autorizacion_datos_version = VERSION_AUTORIZACION_DATOS
         persona.autorizacion_datos_fecha = timezone.now()

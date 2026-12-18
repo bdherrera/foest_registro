@@ -3,7 +3,17 @@ from django import forms
 from .models import TipoDocumentoIdentidad
 
 
-class CorreoForm(forms.Form):
+class DocumentoForm(forms.Form):
+    tipo_documento = forms.ChoiceField(label="Tipo de documento", choices=TipoDocumentoIdentidad)
+    numero_documento = forms.RegexField(
+        label="Número de documento",
+        regex=r"^[0-9A-Za-z.\- ]{5,20}$",
+        error_messages={"invalid": "Escriba el número sin espacios ni puntos."},
+        widget=forms.TextInput(attrs={"autocomplete": "off"}),
+    )
+
+
+class IngresoForm(DocumentoForm):
     correo = forms.EmailField(label="Correo electrónico", max_length=254)
 
 
@@ -17,12 +27,8 @@ class CodigoForm(forms.Form):
 
 
 class VincularForm(forms.Form):
-    tipo_documento = forms.ChoiceField(label="Tipo de documento", choices=TipoDocumentoIdentidad)
-    numero_documento = forms.RegexField(
-        label="Número de documento",
-        regex=r"^[0-9A-Za-z.\- ]{5,20}$",
-        error_messages={"invalid": "Escriba el número sin espacios ni puntos."},
-    )
+    """El documento ya lo escribió al ingresar; aquí solo completa sus datos."""
+
     fecha_nacimiento = forms.DateField(
         label="Fecha de nacimiento", widget=forms.DateInput(attrs={"type": "date"})
     )

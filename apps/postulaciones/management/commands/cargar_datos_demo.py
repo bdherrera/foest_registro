@@ -299,7 +299,7 @@ class Command(BaseCommand):
         )
 
         # Persona de las bases históricas, con correo registrado y sin cuenta: al ingresar con
-        # ese correo solo confirma con un botón, sin llenar el formulario de datos.
+        # su documento y ese correo solo confirma con un botón, sin llenar el formulario de datos.
         registrada, creada = Persona.objects.get_or_create(
             tipo_documento="CC",
             numero_documento="1000000003",
@@ -322,13 +322,16 @@ class Command(BaseCommand):
             f"Gestor:   http://localhost:8000/gestor/  revisor@foest.local / {CLAVE_DEMO}"
         )
         self.stdout.write(
-            "Portal:   http://localhost:8000/ingreso/  estudiante@foest.local (código en los logs)"
+            "Portal:   http://localhost:8000/ingreso/  CC 1000000001 + estudiante@foest.local "
+            "(código en los logs)"
         )
         self.stdout.write(
-            "Cargue:   http://localhost:8000/ingreso/  aspirante@foest.local (sin postulación aún)"
+            "Cargue:   http://localhost:8000/ingreso/  CC 1000000002 + aspirante@foest.local "
+            "(sin postulación aún)"
         )
         self.stdout.write(
-            "Registro: http://localhost:8000/ingreso/  registrada@foest.local (solo confirma)"
+            "Registro: http://localhost:8000/ingreso/  CC 1000000003 + registrada@foest.local "
+            "(solo confirma)"
         )
         self.stdout.write("Administración: cree un superusuario con createsuperuser")
 
