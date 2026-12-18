@@ -1,6 +1,8 @@
-# Producción en un solo servidor (por ejemplo, AWS Lightsail de 4 GB).
+# Producción en un solo servidor Linux con Docker (4 GB de RAM o más), en la infraestructura
+# que defina la Secretaría. Guía: docs/despliegue.md
 # Uso: docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
-# Los documentos van a un bucket S3 privado (no a MinIO). Guía: docs/despliegue.md
+# Documentos en un bucket S3 privado, o en MinIO en el mismo servidor si no hay S3:
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod --profile minio up -d --build
 x-app: &app
   build:
     context: .
@@ -81,6 +83,34 @@ services:
       start_period: 300s
       retries: 5
 
+  # Documentos en el mismo servidor, solo si no se usa S3 (perfil minio).
+  # Con este perfil: AWS_S3_ENDPOINT_URL=http://minio:9000 en .env.prod.
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    profiles: ["minio"]
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY}
+    volumes:
+      - miniodata:/data
+
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    profiles: ["minio"]
+    restart: "no"
+    depends_on:
+      - minio
+    entrypoint: >
+      sh -c "until mc alias set local http://minio:9000 $${MINIO_USER} $${MINIO_PASS}; do sleep 2; done;
+             mc mb --ignore-existing local/$${BUCKET};
+             mc anonymous set none local/$${BUCKET}"
+    environment:
+      MINIO_USER: ${AWS_ACCESS_KEY_ID}
+      MINIO_PASS: ${AWS_SECRET_ACCESS_KEY}
+      BUCKET: ${AWS_STORAGE_BUCKET_NAME}
+
   # HTTPS automático (Let's Encrypt). Es lo único expuesto a internet.
   caddy:
     image: caddy:2
@@ -102,3 +132,4 @@ volumes:
   clamav:
   caddydata:
   caddyconfig:
+  miniodata:
