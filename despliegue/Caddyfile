@@ -1,0 +1,21 @@
+# Dominio público en DOMINIO (.env.prod), por ejemplo foest.tocancipa.gov.co
+{$DOMINIO} {
+	encode gzip
+
+	# Soportes de hasta 10 MB (varias fotos juntas): margen para el formulario completo.
+	request_body {
+		max_size 25MB
+	}
+
+	reverse_proxy web:8000
+
+	header {
+		Referrer-Policy same-origin
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

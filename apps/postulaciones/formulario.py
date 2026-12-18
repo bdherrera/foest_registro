@@ -58,6 +58,11 @@ def obtener(postulacion: Postulacion) -> FormularioSolicitud:
     existente = FormularioSolicitud.objects.filter(postulacion=postulacion).first()
     if existente:
         return existente
+    # Dos pestañas abiertas a la vez: la segunda espera aquí y encuentra el que creó la primera.
+    Postulacion.objects.select_for_update().filter(pk=postulacion.pk).first()
+    existente = FormularioSolicitud.objects.filter(postulacion=postulacion).first()
+    if existente:
+        return existente
     formulario = FormularioSolicitud(postulacion=postulacion)
     anterior = _anterior(postulacion)
     previo = FormularioSolicitud.objects.filter(postulacion=anterior).first() if anterior else None
@@ -99,7 +104,9 @@ def modalidad_actual(postulacion: Postulacion) -> str:
 @transaction.atomic
 def guardar_beneficios(postulacion: Postulacion, modalidad: str, otros: list[str]) -> None:
     """Deja los beneficios iguales a lo marcado y recalcula la checklist."""
-    from .servicios import generar_checklist
+    from .servicios import exigir_borrador, generar_checklist
+
+    exigir_borrador(postulacion)
 
     deseados: dict[str, str] = {}
     if modalidad:

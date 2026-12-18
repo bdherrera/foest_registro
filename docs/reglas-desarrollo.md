@@ -22,6 +22,14 @@
 - Validar archivos por contenido real, tamaño máximo y antivirus antes de guardarlos.
 - Nunca suba datos reales: bases Excel, hoja SISBÉN, documentos de beneficiarios. Use datos ficticios en pruebas.
 
+## Concurrencia
+
+- Dos peticiones pueden llegar a la vez (doble clic, dos pestañas, dos revisores). Toda regla que se verifica y luego se escribe va dentro de una transacción con `select_for_update()`, o se respalda con una restricción única en la base.
+- Orden de bloqueo único: **persona → postulación → documento**. El motor de estados de documentos ya bloquea la postulación antes que el documento; no lo invierta.
+- El estado se lee de la base bloqueada, nunca del objeto en memoria (`exigir_borrador`).
+- Nada lento (antivirus, conversión de fotos, correo) dentro de un bloqueo: se hace antes, o después con `transaction.on_commit`.
+- Toda regla nueva de "no se repite" lleva su prueba en `tests/test_concurrencia.py`.
+
 ## Flujo de trabajo
 
 1. Una tarea = una rama = un PR pequeño, con criterios de aceptación en la descripción.

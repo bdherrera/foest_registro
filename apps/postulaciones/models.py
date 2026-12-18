@@ -94,7 +94,14 @@ class Postulacion(ModeloBase):
                 fields=["persona", "convocatoria"],
                 condition=~models.Q(estado__in=["no_cumple", "renuncia"]),
                 name="postulacion_activa_unica_por_convocatoria",
-            )
+            ),
+            # Un número de radicado no se repite dentro de la convocatoria. Las bases históricas
+            # importadas quedan por fuera: algunas traen el mismo número en dos filas.
+            models.UniqueConstraint(
+                fields=["convocatoria", "numero_radicado"],
+                condition=models.Q(importada=False) & ~models.Q(numero_radicado=""),
+                name="radicado_unico_por_convocatoria",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -264,6 +271,11 @@ class Archivo(ModeloBase):
 
     class Meta:
         ordering = ["-creado_en"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["persona", "tipo_documento", "version"], name="archivo_version_unica"
+            )
+        ]
 
 
 class DocumentoRequerido(ModeloBase):

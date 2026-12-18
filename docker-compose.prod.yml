@@ -1,0 +1,104 @@
+# Producción en un solo servidor (por ejemplo, AWS Lightsail de 4 GB).
+# Uso: docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# Los documentos van a un bucket S3 privado (no a MinIO). Guía: docs/despliegue.md
+x-app: &app
+  build:
+    context: .
+    args:
+      REQUIREMENTS: requirements/base.txt
+  env_file: .env.prod
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_started
+
+services:
+  # Aplica las migraciones; web y worker arrancan cuando termina.
+  migrar:
+    <<: *app
+    restart: "no"
+    command: python manage.py migrate --noinput
+
+  web:
+    <<: *app
+    # gthread: cada proceso atiende varias peticiones a la vez; mientras un cargue espera al
+    # antivirus, las demás siguen respondiendo.
+    command: >
+      sh -c "python manage.py collectstatic --noinput -v 0 &&
+      gunicorn config.wsgi:application --bind 0.0.0.0:8000
+      --workers 3 --threads 4 --worker-class gthread
+      --timeout 90 --graceful-timeout 30 --max-requests 1000 --max-requests-jitter 100"
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+      antivirus:
+        condition: service_healthy
+
+  worker:
+    <<: *app
+    command: celery -A config worker -l info --concurrency 2
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+
+  # Programador de tareas. Debe haber UNO solo: si se duplica, los recordatorios salen dos veces.
+  beat:
+    <<: *app
+    command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
+    depends_on:
+      redis:
+        condition: service_started
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    env_file: .env.prod
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redisdata:/data
+
+  # Antivirus de los soportes. Usa ~1,5 GB de RAM: por eso el servidor es de 4 GB.
+  antivirus:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - clamav:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      start_period: 300s
+      retries: 5
+
+  # HTTPS automático (Let's Encrypt). Es lo único expuesto a internet.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    env_file: .env.prod
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./despliegue/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      - web
+
+volumes:
+  pgdata:
+  redisdata:
+  clamav:
+  caddydata:
+  caddyconfig:

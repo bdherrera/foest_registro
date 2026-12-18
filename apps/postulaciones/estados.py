@@ -163,6 +163,15 @@ def limpiar_observacion(documento: DocumentoRequerido, _usuario) -> None:
     documento.fecha_limite_correccion = None
 
 
+def bloquear_postulacion(documento: DocumentoRequerido) -> None:
+    """Orden de bloqueo de todo el sistema: persona, luego postulación, luego documento.
+
+    Así, revisar un documento y decidir la postulación al mismo tiempo no se cruzan: el
+    segundo espera y evalúa sus condiciones con lo que dejó el primero.
+    """
+    Postulacion.objects.select_for_update().filter(pk=documento.postulacion_id).first()
+
+
 def _dueno_documento(documento: DocumentoRequerido):
     return documento.postulacion.persona.usuario
 
@@ -216,4 +225,5 @@ maquina_documento = MaquinaEstados(
         ),
     ],
     obtener_dueno=_dueno_documento,
+    bloquear_antes=bloquear_postulacion,
 )

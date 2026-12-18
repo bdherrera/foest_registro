@@ -64,6 +64,7 @@ class MaquinaEstados:
         obtener_dueno: Callable[[Any], Usuario | None],
         campo: str = "estado",
         al_cambiar: Callable[[Any, str, str], None] | None = None,
+        bloquear_antes: Callable[[Any], None] | None = None,
     ) -> None:
         self.nombre = nombre
         self.transiciones = tuple(transiciones)
@@ -71,6 +72,10 @@ class MaquinaEstados:
         self.campo = campo
         # Se llama dentro de la transacción, después de guardar (por ejemplo, para avisar).
         self.al_cambiar = al_cambiar
+        # Bloquea filas de las que depende el objeto (por ejemplo, la postulación de un
+        # documento) antes que al objeto mismo, para que todos tomen los bloqueos en el mismo
+        # orden y dos cambios simultáneos no se esperen el uno al otro para siempre.
+        self.bloquear_antes = bloquear_antes
 
     def _autorizado(self, t: Transicion, obj: Any, usuario: Usuario | None) -> bool:
         if usuario is None:
@@ -110,6 +115,8 @@ class MaquinaEstados:
         ip: str | None = None,
     ) -> models.Model:
         with transaction.atomic():
+            if self.bloquear_antes is not None:
+                self.bloquear_antes(obj)
             obj = type(obj).objects.select_for_update().get(pk=obj.pk)
             actual = getattr(obj, self.campo)
             t = self._buscar(actual, destino)
