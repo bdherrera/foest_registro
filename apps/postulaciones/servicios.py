@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import UploadedFile
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.convocatorias.models import Convocatoria, Regimen, Requisito, TipoDocumento, Tramite
@@ -19,7 +19,7 @@ from apps.nucleo.estados import TransicionNoPermitida
 from apps.nucleo.models import Persona, RegistroAuditoria, Usuario
 
 from . import cargue_seguro
-from .estados import maquina_documento
+from .estados import bloquear_postulacion, maquina_documento
 from .models import (
     Archivo,
     BeneficioSolicitado,
@@ -36,6 +36,10 @@ TAMANO_MAXIMO = 10 * 1024 * 1024  # 10 MB
 
 class ReglaIncumplida(Exception):
     """La acción no se puede hacer por una regla de negocio. El mensaje es para el usuario."""
+
+
+class ArchivoCambiado(ReglaIncumplida):
+    """El documento cambió de archivo entre que el revisor lo abrió y guardó su revisión."""
 
 
 # --- Periodos y régimen ---------------------------------------------------------------------
@@ -111,6 +115,9 @@ def crear_postulacion(
 ) -> Postulacion:
     if not convocatoria.esta_abierta():
         raise ReglaIncumplida("La convocatoria no está abierta")
+    # Bloquea a la persona: si llegan dos peticiones a la vez (doble clic, dos pestañas), la
+    # segunda espera aquí y encuentra la postulación que creó la primera.
+    Persona.objects.select_for_update().filter(pk=persona.pk).first()
     existente = (
         Postulacion.objects.filter(persona=persona, convocatoria=convocatoria)
         .exclude(estado__in=ESTADOS_PERMITEN_NUEVA)
@@ -137,7 +144,7 @@ def crear_postulacion(
 
 @transaction.atomic
 def cambiar_beneficios(postulacion: Postulacion, beneficios: Iterable[str]) -> None:
-    _exigir_borrador(postulacion)
+    exigir_borrador(postulacion)
     beneficios = set(beneficios)
     if not beneficios:
         raise ReglaIncumplida("Elija al menos un beneficio")
@@ -149,8 +156,19 @@ def cambiar_beneficios(postulacion: Postulacion, beneficios: Iterable[str]) -> N
     generar_checklist(postulacion)
 
 
-def _exigir_borrador(postulacion: Postulacion) -> None:
-    if postulacion.estado != EstadoPostulacion.BORRADOR:
+def exigir_borrador(postulacion: Postulacion) -> None:
+    """Bloquea la postulación hasta el fin de la transacción y exige que siga en borrador.
+
+    Lee el estado en la base de datos, no en el objeto en memoria: si el estudiante envió la
+    postulación desde otra pestaña, el cambio que llega después ya no se aplica.
+    """
+    estado = (
+        Postulacion.objects.select_for_update()
+        .filter(pk=postulacion.pk)
+        .values_list("estado", flat=True)
+        .first()
+    )
+    if estado != EstadoPostulacion.BORRADOR:
         raise ReglaIncumplida("La postulación ya fue enviada y no se puede modificar")
 
 
@@ -167,7 +185,7 @@ def generar_checklist(postulacion: Postulacion) -> list[DocumentoRequerido]:
 
     Los archivos nunca se borran: siguen en el expediente de la persona.
     """
-    _exigir_borrador(postulacion)
+    exigir_borrador(postulacion)
     return _sincronizar_checklist(postulacion)
 
 
@@ -255,7 +273,6 @@ def archivo_reutilizable(
 # --- Archivos -------------------------------------------------------------------------------
 
 
-@transaction.atomic
 def cargar_archivo(
     documento: DocumentoRequerido,
     subido: UploadedFile | list[UploadedFile],
@@ -264,6 +281,7 @@ def cargar_archivo(
     """Guarda una versión nueva del soporte y pasa el documento a revisión.
 
     Acepta un PDF o una o varias fotos (que se unen en un PDF). Todo pasa por el antivirus.
+    La conversión y el antivirus se hacen antes de bloquear filas, porque pueden tardar.
     """
     if documento.postulacion.persona.usuario_id != usuario.pk:
         raise TransicionNoPermitida("No puede cargar documentos de otra persona")
@@ -283,13 +301,32 @@ def cargar_archivo(
     subido = ContentFile(contenido, name=nombre)
     huella = hashlib.sha256(contenido)
 
+    with transaction.atomic():
+        return _guardar_version(documento, subido, huella, subidos[0].name, mime, usuario)
+
+
+def _guardar_version(documento, subido, huella, nombre_original, mime, usuario):
+    # Orden de bloqueo fijo (persona, postulación, documento) para que dos cargas a la vez no se
+    # crucen: la segunda espera, ve el estado que dejó la primera y numera la versión siguiente.
+    persona = Persona.objects.select_for_update().get(pk=documento.postulacion.persona_id)
+    bloquear_postulacion(documento)
+    documento = (
+        DocumentoRequerido.objects.select_for_update(of=("self",))
+        .select_related("postulacion", "requisito__tipo_documento")
+        .get(pk=documento.pk)
+    )
     tipo = documento.requisito.tipo_documento
-    persona = documento.postulacion.persona
+    estado = documento.estado
+    if estado == EstadoDocumento.EN_REVISION:
+        # Reemplazo antes de enviar: solo mientras la postulación siga en borrador.
+        exigir_borrador(documento.postulacion)
+    elif estado not in (EstadoDocumento.PENDIENTE, EstadoDocumento.SUBSANABLE):
+        raise ReglaIncumplida("Este documento no admite un archivo nuevo en su estado actual")
     version = Archivo.objects.filter(persona=persona, tipo_documento=tipo).count() + 1
     archivo = Archivo(
         persona=persona,
         tipo_documento=tipo,
-        nombre_original=subidos[0].name[:255],
+        nombre_original=nombre_original[:255],
         tipo_mime=mime,
         tamano=subido.size,
         sha256=huella.hexdigest(),
@@ -299,16 +336,10 @@ def cargar_archivo(
     archivo.archivo.save(subido.name, subido, save=False)
     archivo.save()
 
-    estado = documento.estado
+    DocumentoRequerido.objects.filter(pk=documento.pk).update(archivo=archivo)
     if estado == EstadoDocumento.EN_REVISION:
-        # Reemplazo antes de enviar: no cambia el estado.
-        _exigir_borrador(documento.postulacion)
-        DocumentoRequerido.objects.filter(pk=documento.pk).update(archivo=archivo)
         documento.refresh_from_db()
         return documento
-    if estado not in (EstadoDocumento.PENDIENTE, EstadoDocumento.SUBSANABLE):
-        raise ReglaIncumplida("Este documento no admite un archivo nuevo en su estado actual")
-    DocumentoRequerido.objects.filter(pk=documento.pk).update(archivo=archivo)
     return maquina_documento.transicionar(documento, EstadoDocumento.EN_REVISION, usuario)
 
 
@@ -326,11 +357,31 @@ def sumar_dias_habiles(fecha: datetime.date, dias: int) -> datetime.date:
 
 @transaction.atomic
 def revisar_documento(
-    documento: DocumentoRequerido, estado: str, revisor: Usuario, comentario: str = ""
+    documento: DocumentoRequerido,
+    estado: str,
+    revisor: Usuario,
+    comentario: str = "",
+    archivo_visto: str | None = None,
 ) -> DocumentoRequerido:
-    """Registra la revisión de un documento y cambia su estado por el motor de estados."""
+    """Registra la revisión de un documento y cambia su estado por el motor de estados.
+
+    ``archivo_visto`` es el id del archivo que el revisor tenía en pantalla. Si el estudiante
+    cargó otro mientras tanto, la revisión no se guarda: se calificaría un archivo que no vio.
+    """
     if estado == EstadoDocumento.SUBSANABLE and not comentario.strip():
         raise ReglaIncumplida("Escriba qué debe corregir el estudiante")
+    if archivo_visto is not None:
+        bloquear_postulacion(documento)
+        actual = (
+            DocumentoRequerido.objects.select_for_update()
+            .filter(pk=documento.pk)
+            .values_list("archivo_id", flat=True)
+            .first()
+        )
+        if archivo_visto != (str(actual) if actual else ""):
+            raise ArchivoCambiado(
+                "El estudiante subió otra versión mientras usted revisaba. Revise la nueva."
+            )
     documento = maquina_documento.transicionar(documento, estado, revisor, comentario=comentario)
     if estado == EstadoDocumento.SUBSANABLE:
         dias = documento.postulacion.convocatoria.dias_subsanacion
@@ -401,11 +452,19 @@ def registrar_radicado(
         if postulacion.fecha_radicado
         else None,
     }
-    Postulacion.objects.filter(pk=postulacion.pk).update(
-        numero_radicado=numero,
-        fecha_radicado=fecha,
-        numero_carpeta=numero_carpeta.strip(),
-    )
+    try:
+        # La restricción única de la base cubre el caso de dos estudiantes registrando el
+        # mismo número al mismo tiempo (los dos pasan la consulta de arriba).
+        with transaction.atomic():
+            Postulacion.objects.filter(pk=postulacion.pk).update(
+                numero_radicado=numero,
+                fecha_radicado=fecha,
+                numero_carpeta=numero_carpeta.strip(),
+            )
+    except IntegrityError as error:
+        raise ReglaIncumplida(
+            "Ese número de radicado ya está registrado en otra postulación"
+        ) from error
     RegistroAuditoria.objects.create(
         usuario=usuario,
         accion="postulacion.radicado",

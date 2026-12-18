@@ -223,17 +223,16 @@ def revisar(request: HttpRequest, pk) -> HttpResponse:
     if not form.is_valid():
         messages.error(request, "Elija el resultado de la revisión")
         return _volver(documento.postulacion_id, documento.pk)
-    archivo_visto = request.POST.get("archivo_visto")
-    if archivo_visto != (str(documento.archivo_id) if documento.archivo_id else ""):
-        messages.warning(
-            request,
-            "El estudiante subió otra versión mientras usted revisaba. Revise la nueva.",
-        )
-        return _volver(documento.postulacion_id, documento.pk)
     try:
         servicios.revisar_documento(
-            documento, form.cleaned_data["estado"], request.user, form.cleaned_data["comentario"]
+            documento,
+            form.cleaned_data["estado"],
+            request.user,
+            form.cleaned_data["comentario"],
+            archivo_visto=request.POST.get("archivo_visto", ""),
         )
+    except servicios.ArchivoCambiado as error:
+        messages.warning(request, str(error))
     except (TransicionNoPermitida, servicios.ReglaIncumplida) as error:
         messages.error(request, str(error))
     else:

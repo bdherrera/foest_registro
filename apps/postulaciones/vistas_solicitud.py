@@ -16,7 +16,7 @@ from apps.catalogos.models import Institucion, Programa
 from apps.convocatorias.models import TipoBeneficio, Tramite
 from apps.nucleo.models import RegistroAuditoria
 
-from . import formulario
+from . import formulario, servicios
 from .formularios_solicitud import (
     NIVEL_SNIES,
     BeneficiosForm,
@@ -139,6 +139,12 @@ def solicitud(request: HttpRequest, pk) -> HttpResponse:
         activos = [formularios[k] for k, v in usa.items() if v]
         if all(f.is_valid() for f in activos):
             with transaction.atomic():
+                # Si la postulación se envió desde otra pestaña, este guardado ya no se aplica.
+                try:
+                    servicios.exigir_borrador(postulacion)
+                except servicios.ReglaIncumplida as error:
+                    messages.error(request, str(error))
+                    return redirect("portal:postulacion", pk=postulacion.pk)
                 if usa["solicitud"] or usa["declaraciones"]:
                     datos = solicitud_form.save(commit=False) if usa["solicitud"] else datos
                     if usa["declaraciones"]:

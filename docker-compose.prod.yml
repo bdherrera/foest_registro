@@ -1,0 +1,135 @@
+# Producción en un solo servidor Linux con Docker (4 GB de RAM o más), en la infraestructura
+# que defina la Secretaría. Guía: docs/despliegue.md
+# Uso: docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# Documentos en un bucket S3 privado, o en MinIO en el mismo servidor si no hay S3:
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod --profile minio up -d --build
+x-app: &app
+  build:
+    context: .
+    args:
+      REQUIREMENTS: requirements/base.txt
+  env_file: .env.prod
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_started
+
+services:
+  # Aplica las migraciones; web y worker arrancan cuando termina.
+  migrar:
+    <<: *app
+    restart: "no"
+    command: python manage.py migrate --noinput
+
+  web:
+    <<: *app
+    # gthread: cada proceso atiende varias peticiones a la vez; mientras un cargue espera al
+    # antivirus, las demás siguen respondiendo.
+    command: >
+      sh -c "python manage.py collectstatic --noinput -v 0 &&
+      gunicorn config.wsgi:application --bind 0.0.0.0:8000
+      --workers 3 --threads 4 --worker-class gthread
+      --timeout 90 --graceful-timeout 30 --max-requests 1000 --max-requests-jitter 100"
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+      antivirus:
+        condition: service_healthy
+
+  worker:
+    <<: *app
+    command: celery -A config worker -l info --concurrency 2
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+
+  # Programador de tareas. Debe haber UNO solo: si se duplica, los recordatorios salen dos veces.
+  beat:
+    <<: *app
+    command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
+    depends_on:
+      redis:
+        condition: service_started
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    env_file: .env.prod
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redisdata:/data
+
+  # Antivirus de los soportes. Usa ~1,5 GB de RAM: por eso el servidor es de 4 GB.
+  antivirus:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - clamav:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      start_period: 300s
+      retries: 5
+
+  # Documentos en el mismo servidor, solo si no se usa S3 (perfil minio).
+  # Con este perfil: AWS_S3_ENDPOINT_URL=http://minio:9000 en .env.prod.
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    profiles: ["minio"]
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY}
+    volumes:
+      - miniodata:/data
+
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    profiles: ["minio"]
+    restart: "no"
+    depends_on:
+      - minio
+    entrypoint: >
+      sh -c "until mc alias set local http://minio:9000 $${MINIO_USER} $${MINIO_PASS}; do sleep 2; done;
+             mc mb --ignore-existing local/$${BUCKET};
+             mc anonymous set none local/$${BUCKET}"
+    environment:
+      MINIO_USER: ${AWS_ACCESS_KEY_ID}
+      MINIO_PASS: ${AWS_SECRET_ACCESS_KEY}
+      BUCKET: ${AWS_STORAGE_BUCKET_NAME}
+
+  # HTTPS automático (Let's Encrypt). Es lo único expuesto a internet.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    env_file: .env.prod
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./despliegue/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      - web
+
+volumes:
+  pgdata:
+  redisdata:
+  clamav:
+  caddydata:
+  caddyconfig:
+  miniodata:
