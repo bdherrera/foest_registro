@@ -2,9 +2,11 @@
 {% block titulo %}Sus datos · FOEST{% endblock %}
 {% block clase_cuerpo %}estrecha{% endblock %}
 {% block contenido %}
-<h1 class="titulo-franja">Confirme su documento</h1>
+<h1 class="titulo-franja">Complete sus datos</h1>
 <div class="tarjeta">
   <p>Lo hacemos una sola vez para unir su cuenta con su historial en FOEST.</p>
+  <p class="dato-confirmar">Documento: <strong>{{ documento }}</strong></p>
   <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Continuar</button></form>
+  <p class="texto-suave">¿El documento no es correcto? <a href="{% url 'acceso:ingreso' %}">Vuelva a ingresar</a>.</p>
 </div>
 {% endblock %}

@@ -5,7 +5,7 @@
 <p class="titulo-grande">¡Ya está <span>registrado!</span></p>
 <h1 class="titulo-franja">Confirme que es usted</h1>
 <div class="tarjeta">
-  <p>Su correo ya aparece en los registros de FOEST con estos datos:</p>
+  <p>Su documento y su correo ya aparecen en los registros de FOEST:</p>
   <p class="dato-confirmar"><strong>{{ nombre }}</strong><br>{{ documento }}</p>
   <form method="post">{% csrf_token %}
     {{ form.non_field_errors }}

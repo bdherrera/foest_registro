@@ -5,7 +5,7 @@
 <p class="titulo-grande">Tu carrera <span>empieza aquí</span></p>
 <h1 class="titulo-franja">Ingresar</h1>
 <div class="tarjeta">
-  <p>Le enviaremos un código de 6 dígitos a su correo. No necesita contraseña.</p>
+  <p>Ingrese con su documento de identidad y su correo electrónico. Le enviaremos un código de 6 dígitos al correo; no necesita contraseña.</p>
   <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Enviar código</button></form>
 </div>
 {% endblock %}

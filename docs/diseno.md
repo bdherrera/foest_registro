@@ -18,7 +18,7 @@ El documento de diseño completo (arquitectura, modelo de datos, roles, flujo, d
 
 - Base de datos propia; el Excel se genera como exportación.
 - Alojamiento pendiente (Alcaldía o nube); el diseño sirve para ambos.
-- Ingreso del beneficiario por correo con código.
+- Ingreso del beneficiario con documento de identidad y correo, más un código enviado al correo.
 - Formulario firmado en físico y subido escaneado.
 - Repositorio privado en GitHub.
 - Borrado de rechazados pendiente de confirmar con archivo y jurídica.
