@@ -1,4 +1,4 @@
-# Dominio público en DOMINIO (.env.prod), por ejemplo foest.tocancipa.gov.co
+# Dominio público en DOMINIO (.env.prod), por ejemplo foesttocancipa.com.co
 {$DOMINIO} {
 	encode gzip
 

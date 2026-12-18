@@ -2,7 +2,7 @@
 
 La Secretaría despliega el sistema en su propia infraestructura (servidor propio, nube contratada
 o la del proveedor de TI de la Alcaldía). El sitio web de la Alcaldía solo publica un enlace al
-subdominio de FOEST. Este documento es la entrega para el equipo de TI: qué necesita el sistema
+dominio de FOEST. Este documento es la entrega para el equipo de TI: qué necesita el sistema
 y cómo se pone en marcha con `docker-compose.prod.yml`.
 
 ## Requisitos del servidor
@@ -11,7 +11,7 @@ y cómo se pone en marcha con `docker-compose.prod.yml`.
 - **4 GB de RAM** como mínimo (el antivirus usa ~1,5 GB), 2 vCPU y 40 GB de disco, más el
   espacio de los documentos si se guardan en el mismo servidor (calcule ~20 MB por postulación).
 - Puertos 80 y 443 abiertos a internet; el acceso administrativo (SSH) solo desde la red de TI.
-- Un subdominio, por ejemplo `foest.tocancipa.gov.co`, con registro `A` hacia el servidor. Ese es
+- Un dominio propio (no hay subdominio .gov.co), por ejemplo `foesttocancipa.com.co`, con registro `A` hacia el servidor. Ese es
   el enlace que se publica en el sitio web.
 - Una cuenta de correo saliente (SMTP) con SPF y DKIM para enviar códigos de ingreso y avisos.
 - Datos personales (Ley 1581): si el servidor está en una nube fuera de Colombia, debe ser un
@@ -53,7 +53,7 @@ a `web:8000` con la cabecera `X-Forwarded-Proto: https` y un límite de 25 MB po
 4. Programar el respaldo diario (`despliegue/respaldo.sh`) con cron, incluir la carpeta de
    respaldos y el volumen de documentos en el sistema de respaldo de TI, y probar una
    restauración.
-5. Verificar `https://<subdominio>/salud/` y publicar el enlace en el sitio web.
+5. Verificar `https://<dominio>/salud/` y publicar el enlace en el sitio web.
 
 Para actualizar: `git pull` y el mismo `up -d --build`. Las migraciones se aplican solas.
 
