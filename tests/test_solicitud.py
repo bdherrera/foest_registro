@@ -527,3 +527,15 @@ def test_otros_apoyos_es_obligatorio(client, borrador):
     _guardar(client, borrador, _datos_post(otros_apoyos=[]))
     falta = formulario.faltantes_por_fase(borrador)["datos"]
     assert "Otros subsidios o apoyos que recibe (o Ninguno)" in falta
+
+
+def test_categoria_sisben_tiene_ayuda_y_se_valida(client, borrador):
+    pagina = client.get(_url(borrador, "datos")).content.decode()
+    assert "www.sisben.gov.co" in pagina
+    assert 'aria-label="Qué es: Categoría del SISBÉN"' in pagina
+    _guardar(client, borrador, _datos_post(sisben_categoria=" c 11 "))
+    assert FormularioSolicitud.objects.get(postulacion=borrador).sisben_categoria == "C11"
+    for malo in ("C19", "E1", "11", "A0"):
+        respuesta = client.post(_url(borrador, "datos"), _datos_post(sisben_categoria=malo))
+        assert "por ejemplo B4 o C11" in respuesta.content.decode()
+    assert FormularioSolicitud.objects.get(postulacion=borrador).sisben_categoria == "C11"

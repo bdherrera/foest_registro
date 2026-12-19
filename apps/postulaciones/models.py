@@ -468,6 +468,24 @@ EPS_REGIMEN_ESPECIAL = (
 )
 EPS_NINGUNA = "No estoy afiliado a ninguna EPS"
 
+# SISBÉN IV: cada grupo tiene subgrupos numerados del 1 al máximo indicado.
+SUBGRUPOS_SISBEN = {"A": 5, "B": 7, "C": 18, "D": 21}
+
+# Ayuda que se muestra con un "?" junto a la etiqueta del campo.
+AYUDA_CAMPOS = {
+    "sisben_categoria": (
+        "Es el grupo del SISBÉN IV: una letra y un número. A1 a A5 es pobreza extrema, B1 a B7 "
+        "pobreza moderada, C1 a C18 población vulnerable y D1 a D21 población no pobre ni "
+        "vulnerable. Consúltelo en www.sisben.gov.co, opción Consulta tu grupo, con su tipo y "
+        "número de documento; ahí mismo descarga el certificado que debe cargar. Si no aparece, "
+        "pida la encuesta en la oficina del SISBÉN de la Alcaldía."
+    ),
+    "sisben_fecha_encuesta": (
+        "Es la fecha de la última encuesta del SISBÉN. Aparece en la misma consulta de "
+        "www.sisben.gov.co, junto a su grupo."
+    ),
+}
+
 OTROS_APOYOS = [
     ("ninguno", "Ninguno"),
     ("matricula_cero", "Matrícula Cero"),

@@ -525,3 +525,12 @@ button[disabled] { opacity: .5; cursor: not-allowed; }
 /* Error de cada campo, debajo del campo (formularios con as_p) */
 p.campo-error > .error { display: block; margin-top: 4px; color: var(--error); font-weight: 600; font-size: .82rem; }
 p.campo-error input, p.campo-error select, p.campo-error textarea { border-color: var(--error); }
+
+/* Etiqueta con botón de ayuda */
+.etiqueta-ayuda { display: flex; align-items: center; gap: 8px; }
+.etiqueta-ayuda label { margin: 0; }
+.etiqueta-ayuda .ayuda-burbuja { left: 0; right: auto; }
+@media (max-width: 600px) {
+  .etiqueta-ayuda { position: relative; }
+  .etiqueta-ayuda .ayuda-burbuja { left: 0; right: 0; }
+}

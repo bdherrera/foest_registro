@@ -2,7 +2,17 @@
   {% if c.field.widget.input_type == "checkbox" and not c.field.choices %}
     <label class="casilla" for="{{ c.id_for_label }}">{{ c }} <span>{{ c.label }}</span></label>
   {% else %}
+    {% if c.field.ayuda %}
+    <div class="etiqueta-ayuda">
+      <label for="{{ c.id_for_label }}">{{ c.label }}</label>
+      <span class="ayuda">
+        <button type="button" class="ayuda-boton" aria-label="Qué es: {{ c.label }}" aria-describedby="{{ c.auto_id }}_ayuda" aria-expanded="false">?</button>
+        <span class="ayuda-burbuja" role="tooltip" id="{{ c.auto_id }}_ayuda">{{ c.field.ayuda }}</span>
+      </span>
+    </div>
+    {% else %}
     <label for="{{ c.id_for_label }}">{{ c.label }}</label>
+    {% endif %}
     {{ c }}
   {% endif %}
   {% if c.help_text %}<small class="texto-suave">{{ c.help_text }}</small>{% endif %}

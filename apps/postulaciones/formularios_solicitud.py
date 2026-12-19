@@ -13,6 +13,7 @@ from .formulario import OTROS_SUBSIDIOS
 from .importador import normalizar
 from .models import (
     AYUDA_BENEFICIOS,
+    AYUDA_CAMPOS,
     DECLARACIONES,
     DIAS_SEMANA,
     EPS_NINGUNA,
@@ -22,6 +23,7 @@ from .models import (
     MAXIMO_BENEFICIOS,
     MENSAJE_MAXIMO,
     OTROS_APOYOS,
+    SUBGRUPOS_SISBEN,
     DatosAcademicos,
     FormularioSolicitud,
     ModalidadBeneficio,
@@ -122,6 +124,9 @@ class SolicitudForm(forms.ModelForm):
             opciones = self.fields["eps"].choices
             if actual not in {valor for valor, _ in opciones}:
                 self.fields["eps"].choices = [*opciones, (actual, actual)]
+        for nombre, texto in AYUDA_CAMPOS.items():
+            if nombre in self.fields:
+                self.fields[nombre].ayuda = texto
         if self.instance.pk:
             self.initial["trabaja"] = {True: "si", False: "no"}.get(self.instance.trabaja, "")
         self.municipios = []
@@ -169,7 +174,16 @@ class SolicitudForm(forms.ModelForm):
         return _telefono(self.cleaned_data["nequi"])
 
     def clean_sisben_categoria(self):
-        return (self.cleaned_data["sisben_categoria"] or "").strip().upper()
+        valor = re.sub(r"\s+", "", self.cleaned_data["sisben_categoria"] or "").upper()
+        if not valor:
+            return ""
+        grupo = re.fullmatch(r"([A-D])(\d{1,2})", valor)
+        if not grupo or not 1 <= int(grupo[2]) <= SUBGRUPOS_SISBEN[grupo[1]]:
+            raise forms.ValidationError(
+                "Escriba el grupo como aparece en su consulta del SISBÉN: una letra y un número, "
+                "por ejemplo B4 o C11."
+            )
+        return f"{grupo[1]}{int(grupo[2])}"
 
     def clean(self):
         datos = super().clean()
