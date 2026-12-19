@@ -155,8 +155,24 @@
       a.querySelector(".ayuda-boton").setAttribute("aria-expanded", "false");
     });
   };
+  // La burbuja nunca se sale de la pantalla: si se pasa por un lado, se corre hacia adentro.
+  const MARGEN = 8;
+  const acomodar = (burbuja) => {
+    burbuja.style.transform = "";
+    const caja = burbuja.getBoundingClientRect();
+    if (!caja.width) return;
+    const ancho = document.documentElement.clientWidth;
+    let corrimiento = 0;
+    if (caja.right > ancho - MARGEN) corrimiento = ancho - MARGEN - caja.right;
+    if (caja.left + corrimiento < MARGEN) corrimiento = MARGEN - caja.left;
+    if (corrimiento) burbuja.style.transform = `translateX(${Math.round(corrimiento)}px)`;
+  };
   document.querySelectorAll(".ayuda").forEach((ayuda) => {
     const boton = ayuda.querySelector(".ayuda-boton");
+    const burbuja = ayuda.querySelector(".ayuda-burbuja");
+    ["mouseenter", "focusin"].forEach((tipo) =>
+      ayuda.addEventListener(tipo, () => requestAnimationFrame(() => acomodar(burbuja))),
+    );
     boton.addEventListener("click", (evento) => {
       evento.stopPropagation();
       const abrir = !ayuda.classList.contains("abierta");
@@ -164,7 +180,10 @@
       ayuda.classList.toggle("abierta", abrir);
       boton.setAttribute("aria-expanded", String(abrir));
       // En pantallas pequeñas la burbuja puede quedar debajo del borde: se trae a la vista.
-      if (abrir) ayuda.querySelector(".ayuda-burbuja").scrollIntoView({ block: "nearest" });
+      if (abrir) {
+        acomodar(burbuja);
+        burbuja.scrollIntoView({ block: "nearest" });
+      }
     });
   });
   document.addEventListener("click", (evento) => {
