@@ -14,6 +14,7 @@ from django.views.decorators.http import require_GET, require_POST
 from apps.convocatorias.models import Convocatoria, EstadoConvocatoria, TipoBeneficio, Tramite
 from apps.nucleo.estados import TransicionNoPermitida
 from apps.nucleo.models import RegistroAuditoria
+from apps.nucleo.red import ip_cliente
 
 from . import formulario as formulario_ge
 from . import formulario_pdf, servicios
@@ -240,7 +241,7 @@ def radicado(request: HttpRequest, pk) -> HttpResponse:
             form.cleaned_data["fecha_radicado"],
             request.user,
             form.cleaned_data["numero_carpeta"],
-            ip=request.META.get("REMOTE_ADDR"),
+            ip=ip_cliente(request),
         )
     except (servicios.ReglaIncumplida, TransicionNoPermitida) as error:
         messages.error(request, str(error))
@@ -260,7 +261,7 @@ def ver_archivo(request: HttpRequest, pk) -> HttpResponse:
         accion="archivo.ver",
         objeto_tipo="postulaciones.Archivo",
         objeto_id=str(archivo.pk),
-        ip=request.META.get("REMOTE_ADDR"),
+        ip=ip_cliente(request),
     )
     sufijo = PurePath(archivo.archivo.name).suffix
     nombre = f"{archivo.tipo_documento.codigo}-v{archivo.version}{sufijo}"
@@ -346,7 +347,7 @@ def _auditar(request: HttpRequest, accion: str, objeto, antes: dict, despues: di
         objeto_id=str(objeto.pk),
         antes=antes,
         despues=despues,
-        ip=request.META.get("REMOTE_ADDR"),
+        ip=ip_cliente(request),
     )
 
 

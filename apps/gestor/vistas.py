@@ -14,6 +14,7 @@ from django.views.decorators.http import require_GET, require_POST
 from apps.convocatorias.models import Convocatoria
 from apps.nucleo.estados import TransicionNoPermitida
 from apps.nucleo.models import RegistroAuditoria
+from apps.nucleo.red import ip_cliente
 from apps.postulaciones import calculos, servicios
 from apps.postulaciones.estados import maquina_postulacion
 from apps.postulaciones.models import (
@@ -34,7 +35,7 @@ EN_BANDEJA = (P.PRESENTADA, P.EN_REVISION, P.SUBSANACION, P.CASO_JUNTA, P.CASO_D
 
 
 def _ip(request: HttpRequest) -> str | None:
-    return request.META.get("REMOTE_ADDR")
+    return ip_cliente(request)
 
 
 @gestor_requerido
@@ -108,7 +109,7 @@ def exportar(request: HttpRequest) -> HttpResponse:
         objeto_tipo="postulaciones.Postulacion",
         objeto_id="",
         despues={**filtros, "filas": postulaciones.count()},
-        ip=request.META.get("REMOTE_ADDR"),
+        ip=_ip(request),
     )
     nombre = f"FOEST {filtros['periodo'] or 'postulaciones'} {timezone.localdate():%Y-%m-%d}.xlsx"
     respuesta = HttpResponse(

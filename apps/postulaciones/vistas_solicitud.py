@@ -15,6 +15,7 @@ from django.views.decorators.http import require_GET
 from apps.catalogos.models import Institucion, Programa
 from apps.convocatorias.models import TipoBeneficio, Tramite
 from apps.nucleo.models import RegistroAuditoria
+from apps.nucleo.red import ip_cliente
 
 from . import formulario, servicios
 from .formularios_solicitud import (
@@ -169,7 +170,7 @@ def solicitud(request: HttpRequest, pk) -> HttpResponse:
                     objeto_tipo="postulaciones.Postulacion",
                     objeto_id=str(postulacion.pk),
                     despues={"fase": fase},
-                    ip=request.META.get("REMOTE_ADDR"),
+                    ip=ip_cliente(request),
                 )
             return _despues_de_guardar(request, postulacion, fase)
         messages.error(request, "Revise los campos marcados. No se guardó esta parte.")
