@@ -163,6 +163,8 @@
       cerrarAyudas(ayuda);
       ayuda.classList.toggle("abierta", abrir);
       boton.setAttribute("aria-expanded", String(abrir));
+      // En pantallas pequeñas la burbuja puede quedar debajo del borde: se trae a la vista.
+      if (abrir) ayuda.querySelector(".ayuda-burbuja").scrollIntoView({ block: "nearest" });
     });
   });
   document.addEventListener("click", (evento) => {
