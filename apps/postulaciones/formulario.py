@@ -17,6 +17,7 @@ from .importador import normalizar
 from .models import (
     DECLARACIONES,
     INCENTIVOS_ESPECIALES,
+    MAXIMO_BENEFICIOS,
     BeneficioSolicitado,
     DatosAcademicos,
     EstadoPostulacion,
@@ -230,6 +231,8 @@ def faltantes_por_fase(postulacion: Postulacion) -> dict[str, list[str]]:
         falta["hogar"].append("Contacto familiar de emergencia")
     if not tipos:
         falta["beneficios"].append("Elija al menos un beneficio")
+    elif len(tipos) > MAXIMO_BENEFICIOS:
+        falta["beneficios"].append("Elija máximo dos beneficios")
     elif not modalidad_actual(postulacion) and tipos & {
         TipoBeneficio.MATRICULA,
         TipoBeneficio.INCENTIVO,

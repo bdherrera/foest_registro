@@ -89,9 +89,12 @@
 {% if fase == "beneficios" %}
 <section class="tarjeta" id="beneficios">
   <h2>2. Beneficios que solicita</h2>
-  <div class="campos">
-    {% include "portal/_campo.html" with c=beneficios_form.modalidad ancho=1 %}
-    {% include "portal/_campo.html" with c=beneficios_form.otros ancho=1 %}
+  <p class="texto-suave">Elija máximo dos beneficios.</p>
+  <div class="campos" data-maximo-beneficios="2">
+    {% for e in beneficios_form.non_field_errors %}<small class="error campo-ancho">{{ e }}</small>{% endfor %}
+    {% include "portal/_beneficios_opciones.html" with c=beneficios_form.modalidad opciones=beneficios_form.modalidad_opciones tipo="modalidad" %}
+    {% include "portal/_beneficios_opciones.html" with c=beneficios_form.otros opciones=beneficios_form.otros_opciones tipo="otros" %}
+    <p class="aviso-maximo campo-ancho" id="aviso-maximo" role="status" hidden>Ya eligió dos beneficios</p>
   </div>
 </section>
 {% endif %}

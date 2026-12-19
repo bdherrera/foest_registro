@@ -146,4 +146,56 @@
     trabaja.addEventListener("change", actualizar);
     actualizar();
   }
+
+  // Ayuda emergente de los beneficios: se abre al tocar, se cierra con Escape o al tocar fuera.
+  const cerrarAyudas = (excepto) => {
+    document.querySelectorAll(".ayuda.abierta").forEach((a) => {
+      if (a === excepto) return;
+      a.classList.remove("abierta");
+      a.querySelector(".ayuda-boton").setAttribute("aria-expanded", "false");
+    });
+  };
+  document.querySelectorAll(".ayuda").forEach((ayuda) => {
+    const boton = ayuda.querySelector(".ayuda-boton");
+    boton.addEventListener("click", (evento) => {
+      evento.stopPropagation();
+      const abrir = !ayuda.classList.contains("abierta");
+      cerrarAyudas(ayuda);
+      ayuda.classList.toggle("abierta", abrir);
+      boton.setAttribute("aria-expanded", String(abrir));
+    });
+  });
+  document.addEventListener("click", (evento) => {
+    if (!evento.target.closest(".ayuda")) cerrarAyudas();
+  });
+  document.addEventListener("keydown", (evento) => {
+    if (evento.key === "Escape") cerrarAyudas();
+  });
+
+  // Máximo dos beneficios: al llegar a dos, las demás casillas quedan deshabilitadas.
+  const contenedor = document.querySelector("[data-maximo-beneficios]");
+  if (contenedor) {
+    const maximo = Number(contenedor.dataset.maximoBeneficios);
+    const aviso = document.getElementById("aviso-maximo");
+    const radios = [...contenedor.querySelectorAll('input[type="radio"]')];
+    const casillas = [...contenedor.querySelectorAll('input[type="checkbox"]')];
+    const actualizar = () => {
+      const elegidos =
+        (radios.some((r) => r.checked && r.value !== "") ? 1 : 0) +
+        casillas.filter((c) => c.checked).length;
+      const lleno = elegidos >= maximo;
+      const hayLinea = radios.some((r) => r.checked && r.value !== "");
+      casillas.forEach((c) => {
+        c.disabled = lleno && !c.checked;
+        c.closest(".opcion-ayuda").classList.toggle("deshabilitada", c.disabled);
+      });
+      radios.forEach((r) => {
+        r.disabled = lleno && !hayLinea && r.value !== "";
+        r.closest(".opcion-ayuda").classList.toggle("deshabilitada", r.disabled);
+      });
+      if (aviso) aviso.hidden = !lleno;
+    };
+    contenedor.addEventListener("change", actualizar);
+    actualizar();
+  }
 })();
