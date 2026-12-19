@@ -16,6 +16,7 @@ from apps.convocatorias.models import TipoBeneficio, Tramite
 from .importador import normalizar
 from .models import (
     DECLARACIONES,
+    EPS_NINGUNA,
     INCENTIVOS_ESPECIALES,
     MAXIMO_BENEFICIOS,
     BeneficioSolicitado,
@@ -221,7 +222,11 @@ def faltantes_por_fase(postulacion: Postulacion) -> dict[str, list[str]]:
                 nombre = _mayuscula_inicial(str(modelo.get_field(campo).verbose_name))
                 falta[fase].append(nombre)
 
-    exigir("datos", formulario, ["lugar_expedicion", "estado_civil", "eps", "afiliacion_eps"])
+    exigir("datos", formulario, ["lugar_expedicion", "estado_civil", "eps"])
+    if formulario.eps != EPS_NINGUNA:
+        exigir("datos", formulario, ["afiliacion_eps"])
+    if not formulario.otros_apoyos:
+        falta["datos"].append("Otros subsidios o apoyos que recibe (o Ninguno)")
     if formulario.grupos_poblacionales and not formulario.autoriza_datos_sensibles:
         falta["datos"].append("Autorización para tratar los datos de grupo poblacional")
     exigir("hogar", formulario, ["trabaja", "vivienda", "estrato", "personas_hogar"])

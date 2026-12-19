@@ -15,6 +15,9 @@ from .models import (
     AYUDA_BENEFICIOS,
     DECLARACIONES,
     DIAS_SEMANA,
+    EPS_NINGUNA,
+    EPS_REGIMEN_ESPECIAL,
+    EPS_VIGENTES,
     GRUPOS_POBLACIONALES,
     MAXIMO_BENEFICIOS,
     MENSAJE_MAXIMO,
@@ -57,6 +60,13 @@ class SolicitudForm(forms.ModelForm):
         label="¿Pertenece a alguno de estos grupos? (opcional)",
         choices=GRUPOS_POBLACIONALES,
         widget=forms.CheckboxSelectMultiple,
+        required=False,
+    )
+    eps = forms.ChoiceField(
+        label="EPS",
+        choices=[("", "Elija su EPS")]
+        + [(e, e) for e in EPS_VIGENTES]
+        + [(EPS_REGIMEN_ESPECIAL, EPS_REGIMEN_ESPECIAL), (EPS_NINGUNA, EPS_NINGUNA)],
         required=False,
     )
     otros_apoyos = forms.MultipleChoiceField(
@@ -106,6 +116,12 @@ class SolicitudForm(forms.ModelForm):
                     del self.fields[nombre]
         for campo in self.fields.values():
             campo.required = False
+        # Una EPS escrita a mano antes de tener la lista se conserva como opción para no perderla.
+        actual = self.instance.eps if self.instance.pk else ""
+        if "eps" in self.fields and actual:
+            opciones = self.fields["eps"].choices
+            if actual not in {valor for valor, _ in opciones}:
+                self.fields["eps"].choices = [*opciones, (actual, actual)]
         if self.instance.pk:
             self.initial["trabaja"] = {True: "si", False: "no"}.get(self.instance.trabaja, "")
         self.municipios = []
@@ -123,6 +139,12 @@ class SolicitudForm(forms.ModelForm):
             self.fields[
                 "nequi"
             ].help_text = "No lo cambie hasta recibir los giros. Debe estar a su nombre."
+
+    def clean_otros_apoyos(self):
+        apoyos = self.cleaned_data.get("otros_apoyos") or []
+        if "ninguno" in apoyos and len(apoyos) > 1:
+            raise forms.ValidationError("Si marca Ninguno, no marque otro apoyo.")
+        return apoyos
 
     def clean_emergencia_telefono(self):
         return _telefono(self.cleaned_data["emergencia_telefono"])
@@ -151,6 +173,9 @@ class SolicitudForm(forms.ModelForm):
 
     def clean(self):
         datos = super().clean()
+        # Sin EPS no hay tipo de afiliación.
+        if datos.get("eps") == EPS_NINGUNA:
+            datos["afiliacion_eps"] = ""
         if "grupos_poblacionales" not in self.fields:
             if datos.get("trabaja") is False:
                 datos.update(sector_laboral="", empresa="", cargo="")
