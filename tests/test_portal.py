@@ -59,9 +59,33 @@ def test_inicio_ofrece_iniciar_la_postulacion(sesion, convocatoria):
 def test_iniciar_crea_la_checklist_y_muestra_el_formulario_de_cargue(sesion):
     postulacion = _iniciar(sesion)
     assert postulacion.documentos.count() == 6
-    contenido = sesion.get(reverse("portal:postulacion", args=[postulacion.pk])).content.decode()
+    url = reverse("portal:postulacion", args=[postulacion.pk])
+    contenido = sesion.get(url + "?paso=documentos").content.decode()
     assert 'type="file"' in contenido
     assert "Revisar y enviar" in contenido
+
+
+def test_la_postulacion_muestra_un_paso_a_la_vez(sesion):
+    postulacion = _iniciar(sesion)
+    url = reverse("portal:postulacion", args=[postulacion.pk])
+    tarjetas = ('id="mis-datos"', 'id="academicos"', 'id="documentos"')
+    # Sin paso en la dirección abre solo el primero que falta.
+    contenido = sesion.get(url).content.decode()
+    assert sum(t in contenido for t in tarjetas) == 1
+    for paso, tarjeta in zip(("datos", "formulario", "documentos"), tarjetas, strict=True):
+        contenido = sesion.get(f"{url}?paso={paso}").content.decode()
+        assert [t for t in tarjetas if t in contenido] == [tarjeta]
+        assert 'aria-current="step"' in contenido
+    # Un paso desconocido abre el primero que falta.
+    contenido = sesion.get(url + "?paso=otro").content.decode()
+    assert sum(t in contenido for t in tarjetas) == 1
+
+
+def test_despues_de_cargar_vuelve_al_paso_de_documentos(sesion):
+    postulacion = _iniciar(sesion)
+    respuesta = _cargar(sesion, postulacion.documentos.first())
+    assert respuesta.status_code == 302
+    assert respuesta["Location"].endswith("?paso=documentos")
 
 
 def test_cargar_un_documento(sesion):

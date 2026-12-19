@@ -135,12 +135,17 @@ def postulacion(request: HttpRequest, pk) -> HttpResponse:
     obligatorios = [d for d in documentos if d.requisito.obligatorio]
     cargados = [d for d in obligatorios if d.archivo_id]
     academicos = _academicos(postulacion)
+    pasos = _pasos(postulacion, academicos, len(cargados), len(obligatorios))
+    paso_actual = _paso_actual(request, pasos)
+    for paso in pasos:
+        paso["actual"] = paso["clave"] == paso_actual
     return render(
         request,
         "portal/postulacion.html",
         {
             "postulacion": postulacion,
-            "pasos": _pasos(postulacion, academicos, len(cargados), len(obligatorios)),
+            "pasos": pasos,
+            "paso_actual": paso_actual,
             "academicos": academicos,
             "faltan_formulario": formulario_ge.faltantes(postulacion),
             "filas": filas,
@@ -180,7 +185,7 @@ def cargar(request: HttpRequest, pk) -> HttpResponse:
             messages.success(request, f"Se cargó {documento.requisito.tipo_documento}")
         except (servicios.ReglaIncumplida, TransicionNoPermitida) as error:
             messages.error(request, str(error))
-    return redirect("portal:postulacion", pk=documento.postulacion_id)
+    return _a_documentos(documento.postulacion_id)
 
 
 @persona_requerida
@@ -192,7 +197,7 @@ def reemplazar(request: HttpRequest, pk) -> HttpResponse:
         maquina_documento.transicionar(documento, D.PENDIENTE, request.user)
     except TransicionNoPermitida as error:
         messages.error(request, str(error))
-    return redirect("portal:postulacion", pk=documento.postulacion_id)
+    return _a_documentos(documento.postulacion_id)
 
 
 @persona_requerida
@@ -273,23 +278,53 @@ def _academicos(postulacion: Postulacion) -> DatosAcademicos | None:
     return DatosAcademicos.objects.filter(postulacion=postulacion).first()
 
 
+PASOS_EN_PAGINA = ("datos", "formulario", "documentos")
+
+
 def _pasos(postulacion, academicos, cargados: int, obligatorios: int) -> list[dict]:
-    """Los cuatro pasos del asistente con su estado, para guiar al beneficiario."""
+    """Los cuatro pasos del asistente con su estado, para guiar al beneficiario.
+
+    Los tres primeros se muestran de a uno en la página de la postulación; el cuarto es el
+    resumen antes de enviar.
+    """
     contacto = postulacion.persona.contactos.exists()
+    base = reverse("portal:postulacion", args=[postulacion.pk])
     return [
-        {"nombre": "Mis datos", "hecho": contacto, "url": "#mis-datos"},
+        {"clave": "datos", "nombre": "Mis datos", "hecho": contacto, "url": f"{base}?paso=datos"},
         {
+            "clave": "formulario",
             "nombre": "Formulario de solicitud",
             "hecho": not formulario_ge.faltantes(postulacion),
-            "url": reverse("portal:solicitud", args=[postulacion.pk]),
+            "url": f"{base}?paso=formulario",
         },
         {
+            "clave": "documentos",
             "nombre": f"Documentos ({cargados}/{obligatorios})",
             "hecho": obligatorios > 0 and cargados >= obligatorios,
-            "url": "#documentos",
+            "url": f"{base}?paso=documentos",
         },
-        {"nombre": "Revisar y enviar", "hecho": postulacion.estado != P.BORRADOR, "url": ""},
+        {
+            "clave": "enviar",
+            "nombre": "Revisar y enviar",
+            "hecho": postulacion.estado != P.BORRADOR,
+            "url": reverse("portal:resumen", args=[postulacion.pk]),
+        },
     ]
+
+
+def _paso_actual(request: HttpRequest, pasos: list[dict]) -> str:
+    """El paso pedido en la dirección; si no hay, el primero que falta."""
+    pedido = request.GET.get("paso")
+    if pedido in PASOS_EN_PAGINA:
+        return pedido
+    return next(
+        (p["clave"] for p in pasos if p["clave"] in PASOS_EN_PAGINA and not p["hecho"]),
+        "documentos",
+    )
+
+
+def _a_documentos(pk) -> HttpResponse:
+    return redirect(reverse("portal:postulacion", args=[pk]) + "?paso=documentos")
 
 
 def _volver(request: HttpRequest):

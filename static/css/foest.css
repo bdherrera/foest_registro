@@ -475,3 +475,20 @@ button[disabled] { opacity: .5; cursor: not-allowed; }
 .aviso-faltantes { display: block; }
 .aviso-faltantes summary { cursor: pointer; }
 .aviso-faltantes p { margin: 6px 0 0; font-weight: 500; }
+
+/* Postulación paso a paso */
+.paso-actual { background: var(--amarillo); }
+.paso-actual .paso-numero { background: var(--blanco); }
+.contenido > .tarjeta + .tarjeta { margin-top: 16px; }
+.navegacion-pasos { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+@media (max-width: 640px) { .navegacion-pasos .boton { width: 100%; text-align: center; } }
+@media (max-width: 640px) {
+  /* En el celular los pasos van en una fila: el actual con su nombre, los demás solo con el número. */
+  .pasos { flex-direction: row; flex-wrap: nowrap; }
+  .pasos .paso { padding: 4px; }
+  .pasos .paso a { display: flex; align-items: center; }
+  .pasos .paso-actual { flex: 1; min-width: 0; padding-right: 12px; }
+  .pasos .paso-actual .paso-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pasos .paso:not(.paso-actual) .paso-numero { margin-right: 0; }
+  .pasos .paso:not(.paso-actual) .paso-nombre { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
