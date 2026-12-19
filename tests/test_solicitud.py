@@ -10,8 +10,9 @@ from django.urls import reverse
 from apps.catalogos.models import DestinoTransporte, Institucion, Programa
 from apps.convocatorias.models import Convocatoria, EstadoConvocatoria
 from apps.nucleo.models import Persona
-from apps.postulaciones import formulario
+from apps.postulaciones import formulario, servicios
 from apps.postulaciones.models import (
+    AYUDA_BENEFICIOS,
     DatosAcademicos,
     EstadoPostulacion,
     FormularioSolicitud,
@@ -442,3 +443,55 @@ def test_guardar_una_fase_no_borra_las_otras(client, borrador):
 def test_guardar_y_salir_vuelve_a_la_postulacion(client, borrador):
     respuesta = client.post(_url(borrador, "datos"), {"eps": "EPS Ficticia", "accion": "salir"})
     assert respuesta.url == reverse("portal:postulacion", args=[borrador.pk])
+
+
+def _guardar_beneficios(client, borrador, **datos):
+    return client.post(_url(borrador, "beneficios"), datos)
+
+
+def test_beneficios_linea_mas_subsidio_se_guarda(client, borrador):
+    datos = {"ben-modalidad": "linea_2", "ben-otros": ["transporte"]}
+    _guardar_beneficios(client, borrador, **datos)
+    assert set(borrador.beneficios.values_list("tipo", flat=True)) == {"matricula", "transporte"}
+
+
+def test_beneficios_dos_subsidios_se_guardan(client, borrador):
+    _guardar_beneficios(client, borrador, **{"ben-otros": ["transporte", "sostenimiento"]})
+    assert set(borrador.beneficios.values_list("tipo", flat=True)) == {
+        "transporte",
+        "sostenimiento",
+    }
+
+
+def test_beneficios_linea_y_dos_subsidios_no_se_guardan(client, borrador):
+    respuesta = _guardar_beneficios(
+        client, borrador, **{"ben-modalidad": "linea_2", "ben-otros": ["transporte", "movilidad"]}
+    )
+    assert "Puede pedir máximo dos beneficios" in respuesta.content.decode()
+    assert set(borrador.beneficios.values_list("tipo", flat=True)) == {"matricula"}
+
+
+def test_crear_postulacion_con_tres_beneficios_falla(persona, convocatoria, requisitos):
+    with pytest.raises(servicios.ReglaIncumplida):
+        servicios.crear_postulacion(
+            persona, convocatoria, ["matricula", "transporte", "sostenimiento"]
+        )
+
+
+def test_cambiar_beneficios_con_tres_falla(borrador):
+    with pytest.raises(servicios.ReglaIncumplida):
+        servicios.cambiar_beneficios(borrador, ["matricula", "transporte", "sostenimiento"])
+
+
+def test_postulacion_vieja_con_tres_beneficios_marca_pendiente(borrador):
+    FormularioSolicitud.objects.get_or_create(postulacion=borrador)
+    for tipo in ("transporte", "sostenimiento"):
+        borrador.beneficios.create(tipo=tipo)
+    assert "Elija máximo dos beneficios" in formulario.faltantes_por_fase(borrador)["beneficios"]
+
+
+def test_fase_beneficios_muestra_ayuda_y_aviso(client, borrador):
+    html = client.get(_url(borrador, "beneficios")).content.decode()
+    assert AYUDA_BENEFICIOS["linea_2"] in html
+    assert AYUDA_BENEFICIOS["transporte"] in html
+    assert "Elija máximo dos beneficios." in html

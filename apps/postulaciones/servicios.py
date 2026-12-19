@@ -21,6 +21,8 @@ from apps.nucleo.models import Persona, RegistroAuditoria, Usuario
 from . import cargue_seguro
 from .estados import bloquear_postulacion, maquina_documento
 from .models import (
+    MAXIMO_BENEFICIOS,
+    MENSAJE_MAXIMO,
     Archivo,
     BeneficioSolicitado,
     DocumentoRequerido,
@@ -128,6 +130,8 @@ def crear_postulacion(
     beneficios = list(dict.fromkeys(beneficios))
     if not beneficios:
         raise ReglaIncumplida("Elija al menos un beneficio")
+    if len(beneficios) > MAXIMO_BENEFICIOS:
+        raise ReglaIncumplida(MENSAJE_MAXIMO)
     propuesta = proponer_tramite(persona, convocatoria)
     postulacion = Postulacion.objects.create(
         persona=persona,
@@ -148,6 +152,8 @@ def cambiar_beneficios(postulacion: Postulacion, beneficios: Iterable[str]) -> N
     beneficios = set(beneficios)
     if not beneficios:
         raise ReglaIncumplida("Elija al menos un beneficio")
+    if len(beneficios) > MAXIMO_BENEFICIOS:
+        raise ReglaIncumplida(MENSAJE_MAXIMO)
     postulacion.beneficios.exclude(tipo__in=beneficios).delete()
     actuales = set(postulacion.beneficios.values_list("tipo", flat=True))
     BeneficioSolicitado.objects.bulk_create(
