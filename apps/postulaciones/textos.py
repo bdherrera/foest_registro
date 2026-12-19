@@ -15,7 +15,7 @@ MENSAJE_SISBEN_INVALIDO = (
     "Escriba el grupo como aparece en su consulta del SISBÉN: una letra y un número, por "
     "ejemplo B4 o C11."
 )
-MENSAJE_NINGUNO_CON_OTRO = "Si marca Ninguno, no marque otro apoyo."
+MENSAJE_NINGUNO_CON_OTRO = "Si marca Ninguno, no marque otra opción."
 
 # Explicación corta de cada opción (Acuerdo 023 de 2025). Se pinta en el formulario; la clave es
 # el valor de ``ModalidadBeneficio`` o el tipo del subsidio o apoyo.

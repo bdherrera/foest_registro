@@ -195,13 +195,16 @@ class SolicitudForm(forms.ModelForm):
             if datos.get("trabaja") is False:
                 datos.update(sector_laboral="", empresa="", cargo="")
             return datos
-        if datos.get("grupos_poblacionales") and not datos.get("autoriza_datos_sensibles"):
+        grupos = datos.get("grupos_poblacionales") or []
+        if GrupoPoblacional.NINGUNO in grupos and len(grupos) > 1:
+            self.add_error("grupos_poblacionales", MENSAJE_NINGUNO_CON_OTRO)
+        if GrupoPoblacional.sensibles(grupos) and not datos.get("autoriza_datos_sensibles"):
             self.add_error(
                 "autoriza_datos_sensibles",
                 "Para registrar el grupo poblacional marque la autorización, o deje el grupo "
                 "sin marcar",
             )
-        if not datos.get("grupos_poblacionales"):
+        if not GrupoPoblacional.sensibles(grupos):
             datos["autoriza_datos_sensibles"] = False
             datos["grupo_otro"] = ""
         if datos.get("trabaja") is False:

@@ -22,7 +22,7 @@ from .models import (
     FormularioSolicitud,
     Postulacion,
 )
-from .opciones import CON_GIRO, MAXIMO_BENEFICIOS, Eps
+from .opciones import CON_GIRO, MAXIMO_BENEFICIOS, Eps, GrupoPoblacional
 from .textos import DECLARACIONES
 
 # No se copian de un semestre a otro: cambian cada vez o deben confirmarse de nuevo.
@@ -219,7 +219,8 @@ def faltantes_por_fase(postulacion: Postulacion) -> dict[str, list[str]]:
         exigir("datos", formulario, ["afiliacion_eps"])
     if not formulario.otros_apoyos:
         falta["datos"].append("Otros subsidios o apoyos que recibe (o Ninguno)")
-    if formulario.grupos_poblacionales and not formulario.autoriza_datos_sensibles:
+    sensibles = GrupoPoblacional.sensibles(formulario.grupos_poblacionales)
+    if sensibles and not formulario.autoriza_datos_sensibles:
         falta["datos"].append("Autorización para tratar los datos de grupo poblacional")
     exigir("hogar", formulario, ["trabaja", "vivienda", "estrato", "personas_hogar"])
     if formulario.trabaja:

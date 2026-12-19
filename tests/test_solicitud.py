@@ -520,7 +520,7 @@ def test_sin_eps_no_pide_afiliacion(client, borrador):
 
 def test_ninguno_no_se_combina_con_otro_apoyo(client, borrador):
     respuesta = client.post(_url(borrador, "datos"), _datos_post(otros_apoyos=["ninguno", "beca"]))
-    assert "Si marca Ninguno, no marque otro apoyo." in respuesta.content.decode()
+    assert "Si marca Ninguno, no marque otra opción." in respuesta.content.decode()
 
 
 def test_otros_apoyos_es_obligatorio(client, borrador):
@@ -539,3 +539,18 @@ def test_categoria_sisben_tiene_ayuda_y_se_valida(client, borrador):
         respuesta = client.post(_url(borrador, "datos"), _datos_post(sisben_categoria=malo))
         assert "por ejemplo B4 o C11" in respuesta.content.decode()
     assert FormularioSolicitud.objects.get(postulacion=borrador).sisben_categoria == "C11"
+
+
+def test_grupo_poblacional_ninguno_no_pide_autorizacion(client, borrador):
+    _guardar(client, borrador, _datos_post(grupos_poblacionales=["ninguno"]))
+    f = FormularioSolicitud.objects.get(postulacion=borrador)
+    assert f.grupos_poblacionales == ["ninguno"]
+    assert f.autoriza_datos_sensibles is False
+    assert not any(
+        "grupo poblacional" in x for x in formulario.faltantes_por_fase(borrador)["datos"]
+    )
+    respuesta = client.post(
+        _url(borrador, "datos"),
+        _datos_post(grupos_poblacionales=["ninguno", "victima"], autoriza_datos_sensibles="on"),
+    )
+    assert "Si marca Ninguno, no marque otra opción." in respuesta.content.decode()

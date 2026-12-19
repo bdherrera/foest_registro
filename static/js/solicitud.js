@@ -201,16 +201,17 @@
     actualizar();
   }
 
-  // "Ninguno" en otros apoyos: excluye las demás opciones, y marcar otra quita "Ninguno".
-  const apoyos = [...document.querySelectorAll('input[name="otros_apoyos"]')];
-  const ninguno = apoyos.find((a) => a.value === "ninguno");
-  if (ninguno) {
-    apoyos.forEach((a) =>
+  // "Ninguno" en otros apoyos y en grupo poblacional: excluye las demás opciones, y marcar otra quita "Ninguno".
+  ["otros_apoyos", "grupos_poblacionales"].forEach((nombre) => {
+    const casillas = [...document.querySelectorAll(`input[name="${nombre}"]`)];
+    const ninguno = casillas.find((a) => a.value === "ninguno");
+    if (!ninguno) return;
+    casillas.forEach((a) =>
       a.addEventListener("change", () => {
         if (!a.checked) return;
-        if (a === ninguno) apoyos.forEach((o) => { if (o !== ninguno) o.checked = false; });
+        if (a === ninguno) casillas.forEach((o) => { if (o !== ninguno) o.checked = false; });
         else ninguno.checked = false;
       })
     );
-  }
+  });
 })();

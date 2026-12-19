@@ -219,7 +219,11 @@ def _nivel(f: Fila):
 
 def _grupo_poblacional(f: Fila):
     fo = f.formulario
-    if fo is None or not fo.autoriza_datos_sensibles or not fo.grupos_poblacionales:
+    if fo is None or not fo.grupos_poblacionales:
+        return ""
+    if not GrupoPoblacional.sensibles(fo.grupos_poblacionales):
+        return "NINGUNO"
+    if not fo.autoriza_datos_sensibles:
         return ""
     nombres = dict(GrupoPoblacional.choices)
     grupos = [nombres.get(g, g) for g in fo.grupos_poblacionales if g != "otro"]
