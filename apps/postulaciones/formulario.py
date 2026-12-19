@@ -15,16 +15,15 @@ from apps.convocatorias.models import TipoBeneficio, Tramite
 
 from .importador import normalizar
 from .models import (
-    DECLARACIONES,
-    EPS_NINGUNA,
     INCENTIVOS_ESPECIALES,
-    MAXIMO_BENEFICIOS,
     BeneficioSolicitado,
     DatosAcademicos,
     EstadoPostulacion,
     FormularioSolicitud,
     Postulacion,
 )
+from .opciones import CON_GIRO, MAXIMO_BENEFICIOS, Eps
+from .textos import DECLARACIONES
 
 # No se copian de un semestre a otro: cambian cada vez o deben confirmarse de nuevo.
 NO_SE_PRECARGAN = {
@@ -36,13 +35,6 @@ NO_SE_PRECARGAN = {
     "valor_matricula",
     "autoriza_datos_sensibles",
 }
-OTROS_SUBSIDIOS = [
-    (TipoBeneficio.TRANSPORTE, "Subsidio de transporte (ST)"),
-    (TipoBeneficio.SOSTENIMIENTO, "Apoyo de sostenimiento (AS)"),
-    (TipoBeneficio.MOVILIDAD, "Apoyo a la movilidad nacional e internacional (AM)"),
-    (TipoBeneficio.INVESTIGACION, "Apoyo a la investigación (AI)"),
-]
-CON_GIRO = (TipoBeneficio.TRANSPORTE, TipoBeneficio.SOSTENIMIENTO, TipoBeneficio.MOVILIDAD)
 
 
 def _anterior(postulacion: Postulacion) -> Postulacion | None:
@@ -223,7 +215,7 @@ def faltantes_por_fase(postulacion: Postulacion) -> dict[str, list[str]]:
                 falta[fase].append(nombre)
 
     exigir("datos", formulario, ["lugar_expedicion", "estado_civil", "eps"])
-    if formulario.eps != EPS_NINGUNA:
+    if formulario.eps != Eps.NINGUNA:
         exigir("datos", formulario, ["afiliacion_eps"])
     if not formulario.otros_apoyos:
         falta["datos"].append("Otros subsidios o apoyos que recibe (o Ninguno)")

@@ -37,12 +37,12 @@ from apps.postulaciones import formulario as formulario_ge
 from apps.postulaciones import servicios
 from apps.postulaciones.estados import maquina_postulacion
 from apps.postulaciones.models import (
-    DECLARACIONES,
     DatosAcademicos,
     EstadoDocumento,
     EstadoPostulacion,
     FormularioSolicitud,
 )
+from apps.postulaciones.textos import DECLARACIONES
 
 CLAVE_DEMO = "foest-demo-2026"
 

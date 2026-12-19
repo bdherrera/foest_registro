@@ -26,6 +26,7 @@ from .formularios_solicitud import (
 )
 from .importador import normalizar
 from .models import DatosAcademicos
+from .opciones import CON_GIRO, OTROS_SUBSIDIOS
 from .permisos import persona_requerida
 from .vistas_portal import _mi_postulacion
 
@@ -78,7 +79,7 @@ def _campos_valores(tipos: set[str]) -> list[str]:
         campos.append("valor_matricula")
     if TipoBeneficio.TRANSPORTE in tipos:
         campos += ["dias_clase", "municipio_destino"]
-    if tipos & set(formulario.CON_GIRO):
+    if tipos & set(CON_GIRO):
         campos.append("nequi")
     return campos
 
@@ -121,7 +122,7 @@ def solicitud(request: HttpRequest, pk) -> HttpResponse:
         prefix="ben",
         initial={
             "modalidad": formulario.modalidad_actual(postulacion),
-            "otros": [t for t in tipos if t in dict(formulario.OTROS_SUBSIDIOS)],
+            "otros": [t for t in tipos if t in dict(OTROS_SUBSIDIOS)],
         },
     )
     declaraciones_form = DeclaracionesForm(

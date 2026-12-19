@@ -9,26 +9,43 @@ from django import forms
 
 from apps.catalogos.models import Municipio, NivelFormacion, Programa
 
-from .formulario import OTROS_SUBSIDIOS
 from .importador import normalizar
 from .models import (
-    AYUDA_BENEFICIOS,
-    AYUDA_CAMPOS,
-    DECLARACIONES,
-    DIAS_SEMANA,
-    EPS_NINGUNA,
-    EPS_REGIMEN_ESPECIAL,
-    EPS_VIGENTES,
-    GRUPOS_POBLACIONALES,
-    MAXIMO_BENEFICIOS,
-    MENSAJE_MAXIMO,
-    OTROS_APOYOS,
-    SUBGRUPOS_SISBEN,
     DatosAcademicos,
     FormularioSolicitud,
     ModalidadBeneficio,
     NivelEstudio,
 )
+from .opciones import (
+    MAXIMO_BENEFICIOS,
+    OTROS_SUBSIDIOS,
+    DiaSemana,
+    Eps,
+    GrupoPoblacional,
+    GrupoSisben,
+    OtroApoyo,
+)
+from .textos import (
+    AUTORIZACION_DATOS_SENSIBLES,
+    AYUDA_BENEFICIOS,
+    AYUDA_CAMPOS,
+    DECLARACIONES,
+    MENSAJE_MAXIMO,
+    MENSAJE_NINGUNO_CON_OTRO,
+    MENSAJE_SISBEN_INVALIDO,
+    NOTAS_CAMPOS,
+)
+
+
+def _poner_notas(form: forms.BaseForm) -> None:
+    """Pone a cada campo su nota (debajo) y su ayuda (con "?") desde ``textos``."""
+    for nombre, texto in NOTAS_CAMPOS.items():
+        if nombre in form.fields:
+            form.fields[nombre].help_text = texto
+    for nombre, texto in AYUDA_CAMPOS.items():
+        if nombre in form.fields:
+            form.fields[nombre].ayuda = texto
+
 
 SI_NO = [("", "—"), ("si", "Sí"), ("no", "No")]
 NIVEL_SNIES = {
@@ -60,26 +77,24 @@ class SolicitudForm(forms.ModelForm):
     )
     grupos_poblacionales = forms.MultipleChoiceField(
         label="¿Pertenece a alguno de estos grupos? (opcional)",
-        choices=GRUPOS_POBLACIONALES,
+        choices=GrupoPoblacional.choices,
         widget=forms.CheckboxSelectMultiple,
         required=False,
     )
     eps = forms.ChoiceField(
         label="EPS",
-        choices=[("", "Elija su EPS")]
-        + [(e, e) for e in EPS_VIGENTES]
-        + [(EPS_REGIMEN_ESPECIAL, EPS_REGIMEN_ESPECIAL), (EPS_NINGUNA, EPS_NINGUNA)],
+        choices=[("", "Elija su EPS"), *Eps.choices],
         required=False,
     )
     otros_apoyos = forms.MultipleChoiceField(
         label="¿Recibe alguno de estos subsidios, incentivos o apoyos?",
-        choices=OTROS_APOYOS,
+        choices=OtroApoyo.choices,
         widget=forms.CheckboxSelectMultiple,
         required=False,
     )
     dias_clase = forms.MultipleChoiceField(
         label="Días que asiste a clases",
-        choices=DIAS_SEMANA,
+        choices=DiaSemana.choices,
         widget=forms.CheckboxSelectMultiple,
         required=False,
     )
@@ -87,7 +102,6 @@ class SolicitudForm(forms.ModelForm):
     municipio_destino = forms.CharField(
         label="Destino (ciudad o municipio)",
         required=False,
-        help_text="Cualquier municipio de Colombia. Escriba y elija de la lista.",
         widget=forms.TextInput(attrs={"list": "municipios", "autocomplete": "off"}),
     )
 
@@ -124,9 +138,6 @@ class SolicitudForm(forms.ModelForm):
             opciones = self.fields["eps"].choices
             if actual not in {valor for valor, _ in opciones}:
                 self.fields["eps"].choices = [*opciones, (actual, actual)]
-        for nombre, texto in AYUDA_CAMPOS.items():
-            if nombre in self.fields:
-                self.fields[nombre].ayuda = texto
         if self.instance.pk:
             self.initial["trabaja"] = {True: "si", False: "no"}.get(self.instance.trabaja, "")
         self.municipios = []
@@ -135,20 +146,13 @@ class SolicitudForm(forms.ModelForm):
             if self.instance.ciudad_destino_id:
                 self.initial["municipio_destino"] = str(self.instance.ciudad_destino)
         if "autoriza_datos_sensibles" in self.fields:
-            self.fields["autoriza_datos_sensibles"].label = (
-                "Autorizo de manera expresa el tratamiento de este dato sensible para fines "
-                "estadísticos y de enfoque diferencial del FOEST (Ley 1581 de 2012, art. 6). "
-                "No es obligatorio responder."
-            )
-        if "nequi" in self.fields:
-            self.fields[
-                "nequi"
-            ].help_text = "No lo cambie hasta recibir los giros. Debe estar a su nombre."
+            self.fields["autoriza_datos_sensibles"].label = AUTORIZACION_DATOS_SENSIBLES
+        _poner_notas(self)
 
     def clean_otros_apoyos(self):
         apoyos = self.cleaned_data.get("otros_apoyos") or []
         if "ninguno" in apoyos and len(apoyos) > 1:
-            raise forms.ValidationError("Si marca Ninguno, no marque otro apoyo.")
+            raise forms.ValidationError(MENSAJE_NINGUNO_CON_OTRO)
         return apoyos
 
     def clean_emergencia_telefono(self):
@@ -178,17 +182,14 @@ class SolicitudForm(forms.ModelForm):
         if not valor:
             return ""
         grupo = re.fullmatch(r"([A-D])(\d{1,2})", valor)
-        if not grupo or not 1 <= int(grupo[2]) <= SUBGRUPOS_SISBEN[grupo[1]]:
-            raise forms.ValidationError(
-                "Escriba el grupo como aparece en su consulta del SISBÉN: una letra y un número, "
-                "por ejemplo B4 o C11."
-            )
+        if not grupo or not GrupoSisben.es_valido(grupo[1], int(grupo[2])):
+            raise forms.ValidationError(MENSAJE_SISBEN_INVALIDO)
         return f"{grupo[1]}{int(grupo[2])}"
 
     def clean(self):
         datos = super().clean()
         # Sin EPS no hay tipo de afiliación.
-        if datos.get("eps") == EPS_NINGUNA:
+        if datos.get("eps") == Eps.NINGUNA:
             datos["afiliacion_eps"] = ""
         if "grupos_poblacionales" not in self.fields:
             if datos.get("trabaja") is False:
@@ -258,12 +259,7 @@ class ProgramaForm(forms.ModelForm):
         if self.instance.pk:
             valor = self.instance.continua_mismo_programa
             self.initial["continua_mismo_programa"] = {True: "si", False: "no"}.get(valor, "")
-        self.fields[
-            "institucion_texto"
-        ].help_text = "Escriba parte del nombre y elíjala de la lista del SNIES."
-        self.fields[
-            "programa_texto"
-        ].help_text = "Elija el programa de la lista. Si no aparece, comuníquese con FOEST."
+        _poner_notas(self)
         for nombre, lista in (
             ("institucion_texto", "resultados-institucion"),
             ("programa_texto", "resultados-programa"),

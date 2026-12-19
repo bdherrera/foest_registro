@@ -21,8 +21,6 @@ from apps.nucleo.models import Persona, RegistroAuditoria, Usuario
 from . import cargue_seguro
 from .estados import bloquear_postulacion, maquina_documento
 from .models import (
-    MAXIMO_BENEFICIOS,
-    MENSAJE_MAXIMO,
     Archivo,
     BeneficioSolicitado,
     DocumentoRequerido,
@@ -32,6 +30,8 @@ from .models import (
     ResultadoBeneficio,
     RevisionDocumento,
 )
+from .opciones import MAXIMO_BENEFICIOS
+from .textos import MENSAJE_MAXIMO
 
 TAMANO_MAXIMO = 10 * 1024 * 1024  # 10 MB
 

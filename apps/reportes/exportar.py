@@ -23,9 +23,6 @@ from openpyxl.worksheet.worksheet import Worksheet
 from apps.convocatorias.models import TipoBeneficio
 from apps.nucleo.models import Contacto
 from apps.postulaciones.models import (
-    DIAS_SEMANA,
-    GRUPOS_POBLACIONALES,
-    OTROS_APOYOS,
     BeneficioSolicitado,
     DocumentoRequerido,
     EstadoDocumento,
@@ -34,6 +31,7 @@ from apps.postulaciones.models import (
     ResultadoBeneficio,
     RevisionDocumento,
 )
+from apps.postulaciones.opciones import DiaSemana, GrupoPoblacional, OtroApoyo
 
 AZUL = "1F3A93"
 AMARILLO = "FFD60A"
@@ -223,7 +221,7 @@ def _grupo_poblacional(f: Fila):
     fo = f.formulario
     if fo is None or not fo.autoriza_datos_sensibles or not fo.grupos_poblacionales:
         return ""
-    nombres = dict(GRUPOS_POBLACIONALES)
+    nombres = dict(GrupoPoblacional.choices)
     grupos = [nombres.get(g, g) for g in fo.grupos_poblacionales if g != "otro"]
     if "otro" in fo.grupos_poblacionales and fo.grupo_otro:
         grupos.append(fo.grupo_otro)
@@ -520,8 +518,8 @@ def _formulario(fila: Fila) -> list:
     base = [p.persona.numero_documento, _mayus(f"{p.persona.nombres} {p.persona.apellidos}")]
     if fo is None:
         return base
-    apoyos = dict(OTROS_APOYOS)
-    dias = dict(DIAS_SEMANA)
+    apoyos = dict(OtroApoyo.choices)
+    dias = dict(DiaSemana.choices)
     return [
         *base,
         p.codigo_formulario,

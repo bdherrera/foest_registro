@@ -12,12 +12,12 @@ from apps.convocatorias.models import Convocatoria, EstadoConvocatoria
 from apps.nucleo.models import Persona
 from apps.postulaciones import formulario, servicios
 from apps.postulaciones.models import (
-    AYUDA_BENEFICIOS,
     DatosAcademicos,
     EstadoPostulacion,
     FormularioSolicitud,
     Postulacion,
 )
+from apps.postulaciones.textos import AYUDA_BENEFICIOS
 from tests.conftest import completar_formulario, programa_ficticio
 
 pytestmark = pytest.mark.django_db
@@ -509,11 +509,11 @@ def test_eps_se_elige_de_la_lista(client, borrador):
 
 
 def test_sin_eps_no_pide_afiliacion(client, borrador):
-    from apps.postulaciones.models import EPS_NINGUNA
+    from apps.postulaciones.opciones import Eps
 
-    _guardar(client, borrador, _datos_post(eps=EPS_NINGUNA, afiliacion_eps="cotizante"))
+    _guardar(client, borrador, _datos_post(eps=Eps.NINGUNA, afiliacion_eps="cotizante"))
     f = FormularioSolicitud.objects.get(postulacion=borrador)
-    assert f.eps == EPS_NINGUNA
+    assert f.eps == Eps.NINGUNA
     assert f.afiliacion_eps == ""
     assert not any("EPS" in x for x in formulario.faltantes_por_fase(borrador)["datos"])
 
