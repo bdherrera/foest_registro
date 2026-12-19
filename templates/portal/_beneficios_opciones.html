@@ -1,0 +1,17 @@
+<div class="campo campo-ancho{% if c.errors %} campo-error{% endif %}">
+  <p class="titulo-opciones" id="{{ c.auto_id }}_etiqueta">{{ c.label }}</p>
+  <div class="opciones-ayuda" role="group" aria-labelledby="{{ c.auto_id }}_etiqueta">
+    {% for o in opciones %}
+    <div class="opcion-ayuda">
+      <label class="casilla" for="{{ o.opcion.id_for_label }}">{{ o.opcion.tag }} <span>{{ o.opcion.choice_label }}</span></label>
+      {% if o.ayuda %}
+      <span class="ayuda">
+        <button type="button" class="ayuda-boton" aria-label="Qué incluye: {{ o.opcion.choice_label }}" aria-describedby="{{ o.opcion.id_for_label }}_ayuda" aria-expanded="false">?</button>
+        <span class="ayuda-burbuja" role="tooltip" id="{{ o.opcion.id_for_label }}_ayuda">{{ o.ayuda }}</span>
+      </span>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% for e in c.errors %}<small class="error">{{ e }}</small>{% endfor %}
+</div>

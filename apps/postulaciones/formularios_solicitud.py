@@ -12,9 +12,12 @@ from apps.catalogos.models import Municipio, NivelFormacion, Programa
 from .formulario import OTROS_SUBSIDIOS
 from .importador import normalizar
 from .models import (
+    AYUDA_BENEFICIOS,
     DECLARACIONES,
     DIAS_SEMANA,
     GRUPOS_POBLACIONALES,
+    MAXIMO_BENEFICIOS,
+    MENSAJE_MAXIMO,
     OTROS_APOYOS,
     DatosAcademicos,
     FormularioSolicitud,
@@ -263,6 +266,28 @@ class BeneficiosForm(forms.Form):
         widget=forms.CheckboxSelectMultiple,
         required=False,
     )
+
+    def clean(self):
+        datos = super().clean()
+        elegidos = (1 if datos.get("modalidad") else 0) + len(datos.get("otros") or [])
+        if elegidos > MAXIMO_BENEFICIOS:
+            raise forms.ValidationError(MENSAJE_MAXIMO)
+        return datos
+
+    def _opciones(self, campo: str) -> list[dict]:
+        """Cada opción del campo con su texto de ayuda, para pintarla con el "?"."""
+        return [
+            {"opcion": opcion, "ayuda": AYUDA_BENEFICIOS.get(opcion.data["value"], "")}
+            for opcion in self[campo]
+        ]
+
+    @property
+    def modalidad_opciones(self) -> list[dict]:
+        return self._opciones("modalidad")
+
+    @property
+    def otros_opciones(self) -> list[dict]:
+        return self._opciones("otros")
 
 
 class DeclaracionesForm(forms.Form):

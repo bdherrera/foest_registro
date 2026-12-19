@@ -476,6 +476,35 @@ button[disabled] { opacity: .5; cursor: not-allowed; }
 .aviso-faltantes summary { cursor: pointer; }
 .aviso-faltantes p { margin: 6px 0 0; font-weight: 500; }
 
+/* Ayuda emergente de los beneficios */
+.opciones-ayuda { display: grid; gap: 6px; }
+.opcion-ayuda { display: flex; align-items: flex-start; gap: 8px; }
+.opcion-ayuda .casilla { flex: 1; min-width: 0; }
+.ayuda { position: relative; flex: none; }
+.ayuda-boton {
+  width: 24px; height: 24px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--azul); background: var(--blanco); color: var(--azul);
+  font: 700 .8rem/1 var(--letra); cursor: help;
+}
+.ayuda-boton:hover, .ayuda-boton:focus-visible, .ayuda-boton[aria-expanded="true"] {
+  background: var(--amarillo); color: var(--tinta); border-color: var(--amarillo-oscuro);
+}
+.ayuda-burbuja {
+  display: none; position: absolute; z-index: 20; right: 0; top: calc(100% + 6px);
+  width: 320px; max-width: 90vw; padding: 10px 12px; border-radius: var(--radio);
+  background: var(--tinta); color: var(--blanco); font-size: .85rem; line-height: 1.4;
+  box-shadow: var(--sombra);
+}
+.ayuda:hover .ayuda-burbuja, .ayuda:focus-within .ayuda-burbuja, .ayuda.abierta .ayuda-burbuja { display: block; }
+.opcion-ayuda.deshabilitada .casilla { opacity: .55; }
+.aviso-maximo { margin: 0; padding: 8px 12px; border-radius: var(--radio); background: var(--amarillo); color: var(--tinta); font-weight: 600; }
+@media (max-width: 600px) {
+  .ayuda { position: static; }
+  .ayuda-burbuja { left: 0; right: 0; width: auto; max-width: none; }
+  .opcion-ayuda { flex-wrap: wrap; position: relative; }
+  .opcion-ayuda .ayuda { order: 2; }
+}
+.titulo-opciones { margin: 0 0 6px; font-weight: 600; }
 /* Postulación paso a paso */
 .paso-actual { background: var(--amarillo); }
 .paso-actual .paso-numero { background: var(--blanco); }

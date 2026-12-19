@@ -201,6 +201,78 @@ class ModalidadBeneficio(models.TextChoices):
 
 INCENTIVOS_ESPECIALES = ("s11", "ea", "dep", "cul", "sup")
 
+# Cada estudiante puede pedir máximo dos beneficios: el incentivo o la línea cuenta como uno y
+# cada subsidio o apoyo marcado cuenta como uno.
+MAXIMO_BENEFICIOS = 2
+MENSAJE_MAXIMO = (
+    "Puede pedir máximo dos beneficios: un incentivo o línea y un subsidio, o dos subsidios."
+)
+
+# Explicación corta de cada opción (Acuerdo 023 de 2025). Se pinta en el formulario; la clave es
+# el valor de ``ModalidadBeneficio`` o el tipo del subsidio o apoyo.
+AYUDA_BENEFICIOS = {
+    "s11": (
+        "Para los mejores puntajes del ICFES Saber 11 de los colegios de Tocancipá (5 de "
+        "colegios oficiales y 1 de no oficiales). Hasta 6 SMMLV por semestre. Pide certificado "
+        "de la Secretaría de Educación y del colegio."
+    ),
+    "ea": (
+        "Para el mejor promedio de grado 11 de cada colegio del municipio. Cubre la matrícula "
+        "hasta 6 SMMLV. Pide el certificado de mejor promedio del colegio."
+    ),
+    "dep": (
+        "Uno al año, elegido por el Instituto Municipal de Recreación y Deporte (IMRDT). "
+        "Hasta 6 SMMLV por semestre. Pide certificado y acta del IMRDT."
+    ),
+    "cul": (
+        "Uno al año, elegido por el Consejo Municipal de Cultura. Cubre la matrícula hasta "
+        "6 SMMLV. Pide certificado y acta del Consejo."
+    ),
+    "sup": (
+        "Para estudiantes con discapacidad, hasta 6 al año. Cubre la matrícula hasta 6 SMMLV. "
+        "Pide certificación médica o de Desarrollo Social."
+    ),
+    "linea_1": (
+        "Paga el 100 % de la matrícula cuando la institución tiene convenio con el municipio "
+        "para esta línea."
+    ),
+    "linea_2": (
+        "FOEST paga el 30 % de la matrícula, hasta 6 SMMLV, en cualquier institución con "
+        "registro SNIES."
+    ),
+    "linea_3": (
+        "FOEST aporta el mismo porcentaje que descuenta la institución en convenio, hasta el 25 %."
+    ),
+    "linea_4": (
+        "Para casos que no encajan en otra línea. Hasta el 30 % cuando la matrícula no supera "
+        "6 SMMLV."
+    ),
+    "linea_5": (
+        "Para bachilleres que estudiaron en municipios aledaños. 30 %, hasta 6 SMMLV. Pide el "
+        "certificado de escolaridad."
+    ),
+    "linea_6": (
+        "Única opción para posgrado. 15 % de la matrícula, hasta 6 SMMLV (hasta 30 % con "
+        "convenios vigentes)."
+    ),
+    "transporte": (
+        "Ayuda para el desplazamiento a clases, hasta 6 SMDLV al mes, según días de clase y "
+        "destino. No aplica a posgrado. Pide el horario de clases certificado."
+    ),
+    "sostenimiento": (
+        "Para quien estudia fuera de Cundinamarca o en el exterior. Hasta 12 SMDLV al mes. "
+        "Pide presupuesto y soportes."
+    ),
+    "movilidad": (
+        "Para pasantías, intercambios o eventos académicos: hasta 5 SMMLV nacional o 10 SMMLV "
+        "internacional. Lo aprueba la Junta. Pide presupuesto y check-in."
+    ),
+    "investigacion": (
+        "Una sola vez, hasta 10 SMMLV, para un proyecto de investigación aprobado por la "
+        "Junta. Pide carta de intención y anteproyecto."
+    ),
+}
+
 
 class BeneficioSolicitado(ModeloBase):
     postulacion = models.ForeignKey(
