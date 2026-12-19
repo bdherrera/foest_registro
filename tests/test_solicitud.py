@@ -27,8 +27,9 @@ def _datos_post(**extra):
     datos = {
         "lugar_expedicion": "Tocancipá",
         "estado_civil": "soltero",
-        "eps": "EPS Ficticia",
+        "eps": "Salud Total EPS",
         "afiliacion_eps": "subsidiado",
+        "otros_apoyos": ["ninguno"],
         "trabaja": "no",
         "vivienda": "propia",
         "estrato": "2",
@@ -110,9 +111,9 @@ def test_guardar_completo_permite_enviar(client, borrador):
 
 
 def test_se_puede_guardar_a_medias(client, borrador):
-    respuesta = _guardar(client, borrador, {"eps": "EPS Ficticia", "prog-semestre": "1"})
+    respuesta = _guardar(client, borrador, {"eps": "Salud Total EPS", "prog-semestre": "1"})
     assert respuesta.status_code == 302
-    assert FormularioSolicitud.objects.get(postulacion=borrador).eps == "EPS Ficticia"
+    assert FormularioSolicitud.objects.get(postulacion=borrador).eps == "Salud Total EPS"
     falta = formulario.faltantes(borrador)
     assert "Documento expedido en" in falta
     assert "Marque las 6 declaraciones" in falta
@@ -180,7 +181,7 @@ def test_despues_de_enviar_no_se_cambia(client, borrador):
     _guardar(client, borrador, _datos_post())
     Postulacion.objects.filter(pk=borrador.pk).update(estado=EstadoPostulacion.PRESENTADA)
     _guardar(client, borrador, _datos_post(eps="Otra EPS"))
-    assert FormularioSolicitud.objects.get(postulacion=borrador).eps == "EPS Ficticia"
+    assert FormularioSolicitud.objects.get(postulacion=borrador).eps == "Salud Total EPS"
     assert "disabled" in client.get(_url(borrador)).content.decode()
 
 
@@ -211,7 +212,7 @@ def test_se_precarga_con_la_postulacion_anterior(persona, convocatoria, regimen_
         persona=persona, convocatoria=convocatoria, tramite="renovacion", regimen=regimen_2025
     )
     f = formulario.obtener(nueva)
-    assert f.eps == "EPS Ficticia"
+    assert f.eps == "Salud Total EPS"
     assert f.emergencia_nombre == "Familiar Ficticio"
     assert f.declaraciones == []  # se confirman de nuevo
     assert f.valor_matricula is None  # cambia cada semestre
@@ -435,13 +436,13 @@ def test_guardar_una_fase_no_borra_las_otras(client, borrador):
     client.post(_url(borrador, "hogar"), _datos_post(estrato="3"))
     f = FormularioSolicitud.objects.get(postulacion=borrador)
     assert f.estrato == 3
-    assert f.eps == "EPS Ficticia"
+    assert f.eps == "Salud Total EPS"
     assert f.declaraciones == [True] * 6
     assert formulario.faltantes(borrador) == []
 
 
 def test_guardar_y_salir_vuelve_a_la_postulacion(client, borrador):
-    respuesta = client.post(_url(borrador, "datos"), {"eps": "EPS Ficticia", "accion": "salir"})
+    respuesta = client.post(_url(borrador, "datos"), {"eps": "Salud Total EPS", "accion": "salir"})
     assert respuesta.url == reverse("portal:postulacion", args=[borrador.pk])
 
 
@@ -487,7 +488,8 @@ def test_postulacion_vieja_con_tres_beneficios_marca_pendiente(borrador):
     FormularioSolicitud.objects.get_or_create(postulacion=borrador)
     for tipo in ("transporte", "sostenimiento"):
         borrador.beneficios.create(tipo=tipo)
-    assert "Elija máximo dos beneficios" in formulario.faltantes_por_fase(borrador)["beneficios"]
+    falta = formulario.faltantes_por_fase(borrador)["beneficios"]
+    assert "Elija máximo dos beneficios" in falta
 
 
 def test_fase_beneficios_muestra_ayuda_y_aviso(client, borrador):
@@ -495,3 +497,33 @@ def test_fase_beneficios_muestra_ayuda_y_aviso(client, borrador):
     assert AYUDA_BENEFICIOS["linea_2"] in html
     assert AYUDA_BENEFICIOS["transporte"] in html
     assert "Elija máximo dos beneficios." in html
+
+
+def test_eps_se_elige_de_la_lista(client, borrador):
+    pagina = client.get(_url(borrador, "datos")).content.decode()
+    assert '<select name="eps"' in pagina
+    assert "Nueva EPS" in pagina
+    respuesta = client.post(_url(borrador, "datos"), _datos_post(eps="EPS Inventada"))
+    assert respuesta.status_code == 200
+    assert "EPS Inventada" not in FormularioSolicitud.objects.get(postulacion=borrador).eps
+
+
+def test_sin_eps_no_pide_afiliacion(client, borrador):
+    from apps.postulaciones.models import EPS_NINGUNA
+
+    _guardar(client, borrador, _datos_post(eps=EPS_NINGUNA, afiliacion_eps="cotizante"))
+    f = FormularioSolicitud.objects.get(postulacion=borrador)
+    assert f.eps == EPS_NINGUNA
+    assert f.afiliacion_eps == ""
+    assert not any("EPS" in x for x in formulario.faltantes_por_fase(borrador)["datos"])
+
+
+def test_ninguno_no_se_combina_con_otro_apoyo(client, borrador):
+    respuesta = client.post(_url(borrador, "datos"), _datos_post(otros_apoyos=["ninguno", "beca"]))
+    assert "Si marca Ninguno, no marque otro apoyo." in respuesta.content.decode()
+
+
+def test_otros_apoyos_es_obligatorio(client, borrador):
+    _guardar(client, borrador, _datos_post(otros_apoyos=[]))
+    falta = formulario.faltantes_por_fase(borrador)["datos"]
+    assert "Otros subsidios o apoyos que recibe (o Ninguno)" in falta

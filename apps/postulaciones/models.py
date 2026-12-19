@@ -430,7 +430,46 @@ GRUPOS_POBLACIONALES = [
     ("indigena", "Indígena"),
     ("otro", "Otro"),
 ]
+# EPS vigentes según el listado de EAPB del Ministerio de Salud (junio de 2025). Se guarda el
+# nombre tal cual, así que para actualizar la lista basta con editarla aquí.
+EPS_VIGENTES = [
+    "Aliansalud EPS",
+    "Anas Wayuu EPSI",
+    "Asmet Salud",
+    "Asociación Indígena del Cauca EPSI (AIC)",
+    "Cajacopi Atlántico",
+    "Capital Salud EPS-S",
+    "Capresoca",
+    "Comfachocó",
+    "Comfaoriente",
+    "Comfenalco Valle",
+    "Compensar EPS",
+    "Coosalud EPS",
+    "Dusakawi EPSI",
+    "Emssanar",
+    "EPM (Empresas Públicas de Medellín)",
+    "EPS Familiar de Colombia",
+    "EPS Sanitas",
+    "EPS Sura",
+    "Famisanar",
+    "Fondo de Pasivo Social de Ferrocarriles Nacionales",
+    "Mallamas EPSI",
+    "Mutual Ser",
+    "Nueva EPS",
+    "Pijaos Salud EPSI",
+    "Salud Mía",
+    "Salud Total EPS",
+    "Savia Salud EPS",
+    "SOS (Servicio Occidental de Salud)",
+]
+EPS_REGIMEN_ESPECIAL = (
+    "Régimen especial o de excepción (Magisterio, Fuerzas Militares, Policía, Ecopetrol, "
+    "universidades)"
+)
+EPS_NINGUNA = "No estoy afiliado a ninguna EPS"
+
 OTROS_APOYOS = [
+    ("ninguno", "Ninguno"),
     ("matricula_cero", "Matrícula Cero"),
     ("beca", "Beca universitaria"),
     ("otro_fondo", "Otro fondo de educación superior"),

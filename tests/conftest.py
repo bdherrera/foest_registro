@@ -68,7 +68,8 @@ def completar_formulario(postulacion, modalidad: str = "ea") -> None:
         defaults={
             "lugar_expedicion": "Tocancipá",
             "estado_civil": "soltero",
-            "eps": "EPS Ficticia",
+            "eps": "Salud Total EPS",
+            "otros_apoyos": ["ninguno"],
             "afiliacion_eps": "beneficiario",
             "trabaja": False,
             "vivienda": "familiar",

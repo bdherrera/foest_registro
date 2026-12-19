@@ -251,7 +251,8 @@ class Command(BaseCommand):
             defaults={
                 "lugar_expedicion": "Tocancipá",
                 "estado_civil": "soltero",
-                "eps": "EPS Demo",
+                "eps": "Salud Total EPS",
+                "otros_apoyos": ["ninguno"],
                 "afiliacion_eps": "beneficiario",
                 "trabaja": False,
                 "vivienda": "familiar",
