@@ -266,6 +266,21 @@ def test_mis_datos_rechaza_celular_invalido(sesion, persona):
     assert persona.contactos.get().celular_1 == "3000000001"
 
 
+def test_el_error_sale_debajo_del_campo_que_esta_mal(sesion, persona):
+    import re
+
+    pagina = sesion.post(
+        reverse("portal:mis_datos"),
+        {"correo_1": "ana@ejemplo.com", "celular_1": "123", "direccion": "Calle 1"},
+    ).content.decode()
+    # El mensaje queda en el mismo párrafo que la casilla del celular, no antes ni en otro.
+    parrafo = re.search(r'<p class="[^"]*campo-error[^"]*">(.*?)</p>', pagina, re.S)
+    assert parrafo is not None
+    assert 'name="celular_1"' in parrafo.group(1)
+    assert "Escriba un número de 7 a 10 dígitos" in parrafo.group(1)
+    assert 'class="errorlist"' not in pagina
+
+
 def test_mis_datos_vuelve_a_la_postulacion(sesion):
     postulacion = _iniciar(sesion)
     respuesta = sesion.post(

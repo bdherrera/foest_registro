@@ -521,3 +521,7 @@ button[disabled] { opacity: .5; cursor: not-allowed; }
   .pasos .paso:not(.paso-actual) .paso-numero { margin-right: 0; }
   .pasos .paso:not(.paso-actual) .paso-nombre { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }
+
+/* Error de cada campo, debajo del campo (formularios con as_p) */
+p.campo-error > .error { display: block; margin-top: 4px; color: var(--error); font-weight: 600; font-size: .82rem; }
+p.campo-error input, p.campo-error select, p.campo-error textarea { border-color: var(--error); }
