@@ -7,7 +7,7 @@
     {% if field.label %}{{ field.label_tag }}{% endif %}
     {{ field }}
     {% if field.help_text %}
-      <span class="helptext"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text|safe }}</span>
+      <span class="helptext"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text }}</span>
     {% endif %}
     {% for e in errors %}<span class="error" id="{{ field.auto_id }}_error">{{ e }}</span>{% endfor %}
     {% if forloop.last %}
