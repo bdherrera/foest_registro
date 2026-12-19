@@ -18,12 +18,12 @@ from apps.convocatorias.models import (
 from apps.nucleo import roles
 from apps.nucleo.models import Contacto, Persona, Usuario
 from apps.postulaciones.models import (
-    DECLARACIONES,
     BeneficioSolicitado,
     DatosAcademicos,
     FormularioSolicitud,
     Postulacion,
 )
+from apps.postulaciones.textos import DECLARACIONES
 
 
 def programa_ficticio() -> Programa:
@@ -70,6 +70,7 @@ def completar_formulario(postulacion, modalidad: str = "ea") -> None:
             "estado_civil": "soltero",
             "eps": "Salud Total EPS",
             "otros_apoyos": ["ninguno"],
+            "grupos_poblacionales": ["ninguno"],
             "afiliacion_eps": "beneficiario",
             "trabaja": False,
             "vivienda": "familiar",

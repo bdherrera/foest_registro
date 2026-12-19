@@ -12,12 +12,12 @@ from apps.convocatorias.models import Convocatoria, EstadoConvocatoria
 from apps.nucleo.models import Persona
 from apps.postulaciones import formulario, servicios
 from apps.postulaciones.models import (
-    AYUDA_BENEFICIOS,
     DatosAcademicos,
     EstadoPostulacion,
     FormularioSolicitud,
     Postulacion,
 )
+from apps.postulaciones.textos import AYUDA_BENEFICIOS
 from tests.conftest import completar_formulario, programa_ficticio
 
 pytestmark = pytest.mark.django_db
@@ -30,6 +30,7 @@ def _datos_post(**extra):
         "eps": "Salud Total EPS",
         "afiliacion_eps": "subsidiado",
         "otros_apoyos": ["ninguno"],
+        "grupos_poblacionales": ["ninguno"],
         "trabaja": "no",
         "vivienda": "propia",
         "estrato": "2",
@@ -509,21 +510,62 @@ def test_eps_se_elige_de_la_lista(client, borrador):
 
 
 def test_sin_eps_no_pide_afiliacion(client, borrador):
-    from apps.postulaciones.models import EPS_NINGUNA
+    from apps.postulaciones.opciones import Eps
 
-    _guardar(client, borrador, _datos_post(eps=EPS_NINGUNA, afiliacion_eps="cotizante"))
+    _guardar(client, borrador, _datos_post(eps=Eps.NINGUNA, afiliacion_eps="cotizante"))
     f = FormularioSolicitud.objects.get(postulacion=borrador)
-    assert f.eps == EPS_NINGUNA
+    assert f.eps == Eps.NINGUNA
     assert f.afiliacion_eps == ""
     assert not any("EPS" in x for x in formulario.faltantes_por_fase(borrador)["datos"])
 
 
 def test_ninguno_no_se_combina_con_otro_apoyo(client, borrador):
     respuesta = client.post(_url(borrador, "datos"), _datos_post(otros_apoyos=["ninguno", "beca"]))
-    assert "Si marca Ninguno, no marque otro apoyo." in respuesta.content.decode()
+    assert "Si marca Ninguno, no marque otra opción." in respuesta.content.decode()
 
 
 def test_otros_apoyos_es_obligatorio(client, borrador):
     _guardar(client, borrador, _datos_post(otros_apoyos=[]))
     falta = formulario.faltantes_por_fase(borrador)["datos"]
     assert "Otros subsidios o apoyos que recibe (o Ninguno)" in falta
+
+
+def test_categoria_sisben_tiene_ayuda_y_se_valida(client, borrador):
+    pagina = client.get(_url(borrador, "datos")).content.decode()
+    assert "www.sisben.gov.co" in pagina
+    assert 'aria-label="Qué es: Categoría del SISBÉN"' in pagina
+    _guardar(client, borrador, _datos_post(sisben_categoria=" c 11 "))
+    assert FormularioSolicitud.objects.get(postulacion=borrador).sisben_categoria == "C11"
+    for malo in ("C19", "E1", "11", "A0"):
+        respuesta = client.post(_url(borrador, "datos"), _datos_post(sisben_categoria=malo))
+        assert "por ejemplo B4 o C11" in respuesta.content.decode()
+    assert FormularioSolicitud.objects.get(postulacion=borrador).sisben_categoria == "C11"
+
+
+def test_grupo_poblacional_ninguno_no_pide_autorizacion(client, borrador):
+    _guardar(client, borrador, _datos_post(grupos_poblacionales=["ninguno"]))
+    f = FormularioSolicitud.objects.get(postulacion=borrador)
+    assert f.grupos_poblacionales == ["ninguno"]
+    assert f.autoriza_datos_sensibles is False
+    assert not any(
+        "grupo poblacional" in x for x in formulario.faltantes_por_fase(borrador)["datos"]
+    )
+    respuesta = client.post(
+        _url(borrador, "datos"),
+        _datos_post(grupos_poblacionales=["ninguno", "victima"], autoriza_datos_sensibles="on"),
+    )
+    assert (
+        "Si marca Ninguno o Prefiero no responder, no marque otra opción."
+        in respuesta.content.decode()
+    )
+
+
+def test_grupo_poblacional_es_obligatorio_y_se_puede_no_responder(client, borrador):
+    _guardar(client, borrador, _datos_post(grupos_poblacionales=[]))
+    falta = formulario.faltantes_por_fase(borrador)["datos"]
+    assert "Grupo poblacional (o Ninguno, o Prefiero no responder)" in falta
+    _guardar(client, borrador, _datos_post(grupos_poblacionales=["no_responde"]))
+    f = FormularioSolicitud.objects.get(postulacion=borrador)
+    assert f.grupos_poblacionales == ["no_responde"]
+    assert f.autoriza_datos_sensibles is False
+    assert not formulario.faltantes_por_fase(borrador)["datos"]

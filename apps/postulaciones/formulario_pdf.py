@@ -21,15 +21,13 @@ from apps.convocatorias.models import TipoBeneficio, Tramite
 
 from . import formulario as servicio
 from .models import (
-    DECLARACIONES,
-    DIAS_SEMANA,
-    GRUPOS_POBLACIONALES,
-    OTROS_APOYOS,
     DatosAcademicos,
     FormularioSolicitud,
     ModalidadBeneficio,
     Postulacion,
 )
+from .opciones import DiaSemana, GrupoPoblacional, OtroApoyo
+from .textos import DECLARACIONES
 
 CODIGO, VERSION, FECHA_FORMATO = "GE-F041", "3", "Noviembre de 2025"
 AZUL = colors.HexColor("#1f3a93")
@@ -309,7 +307,7 @@ def _seccion_estudiante(persona, contacto, f) -> list:
         ),
         _p(
             "¿Pertenece a alguno de estos grupos? "
-            + _opciones(GRUPOS_POBLACIONALES, f.grupos_poblacionales)
+            + _opciones(GrupoPoblacional.choices, f.grupos_poblacionales)
             + (f" ¿Cuál? {_v(f.grupo_otro)}" if f.grupo_otro else "")
         ),
         Spacer(1, 3),
@@ -457,7 +455,7 @@ def _seccion_solicitud(postulacion, f, a, tipos, modalidad) -> list:
         _seccion("INFORMACIÓN PARA EL SUBSIDIO DE TRANSPORTE"),
         _p(
             "Declaro que asisto a clases los días indicados: "
-            + _opciones(DIAS_SEMANA, f.dias_clase)
+            + _opciones(DiaSemana.choices, f.dias_clase)
         ),
         _celdas(
             [
@@ -591,7 +589,7 @@ def _contenido(postulacion: Postulacion) -> list:
         Spacer(1, 3),
         _p(
             "* ¿Recibe usted alguno de los siguientes subsidios, incentivos o apoyos? "
-            + _opciones(OTROS_APOYOS, f.otros_apoyos)
+            + _opciones(OtroApoyo.choices, f.otros_apoyos)
             + otro
         ),
         Spacer(1, 4),
