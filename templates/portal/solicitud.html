@@ -48,8 +48,9 @@
     {% include "portal/_campo.html" with c=f.otros_apoyos ancho=1 %}
     {% include "portal/_campo.html" with c=f.otro_apoyo_cual %}
   </div>
-  <details class="sensible"{% if f.grupos_poblacionales.value %} open{% endif %}>
-    <summary>Grupo poblacional (opcional, dato sensible)</summary>
+  <details class="sensible" open>
+    <summary>Grupo poblacional (dato sensible)</summary>
+    <p class="texto-suave">Debe elegir una opción. Si no quiere dar este dato, marque Prefiero no responder: no afecta su solicitud.</p>
     <div class="campos">
       {% include "portal/_campo.html" with c=f.grupos_poblacionales ancho=1 %}
       {% include "portal/_campo.html" with c=f.grupo_otro %}

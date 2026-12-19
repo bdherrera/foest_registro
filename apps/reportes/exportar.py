@@ -221,6 +221,8 @@ def _grupo_poblacional(f: Fila):
     fo = f.formulario
     if fo is None or not fo.grupos_poblacionales:
         return ""
+    if GrupoPoblacional.NO_RESPONDE in fo.grupos_poblacionales:
+        return "NO RESPONDE"
     if not GrupoPoblacional.sensibles(fo.grupos_poblacionales):
         return "NINGUNO"
     if not fo.autoriza_datos_sensibles:

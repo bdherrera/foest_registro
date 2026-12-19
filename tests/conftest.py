@@ -70,6 +70,7 @@ def completar_formulario(postulacion, modalidad: str = "ea") -> None:
             "estado_civil": "soltero",
             "eps": "Salud Total EPS",
             "otros_apoyos": ["ninguno"],
+            "grupos_poblacionales": ["ninguno"],
             "afiliacion_eps": "beneficiario",
             "trabaja": False,
             "vivienda": "familiar",

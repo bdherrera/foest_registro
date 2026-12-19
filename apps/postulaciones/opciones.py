@@ -30,6 +30,7 @@ CON_GIRO = (TipoBeneficio.TRANSPORTE, TipoBeneficio.SOSTENIMIENTO, TipoBeneficio
 
 class GrupoPoblacional(models.TextChoices):
     NINGUNO = "ninguno", "Ninguno"
+    NO_RESPONDE = "no_responde", "Prefiero no responder"
     VICTIMA = "victima", "Víctima del conflicto"
     LGBTI = "lgbti", "LGBTI"
     AFRO = "afro", "Afrodescendiente"
@@ -39,8 +40,8 @@ class GrupoPoblacional(models.TextChoices):
 
     @classmethod
     def sensibles(cls, grupos) -> list[str]:
-        """Los grupos marcados que son dato sensible (todos menos Ninguno)."""
-        return [g for g in grupos or [] if g != cls.NINGUNO]
+        """Los grupos marcados que son dato sensible (todos menos Ninguno y No responde)."""
+        return [g for g in grupos or [] if g not in (cls.NINGUNO, cls.NO_RESPONDE)]
 
 
 class OtroApoyo(models.TextChoices):

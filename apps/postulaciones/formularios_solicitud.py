@@ -30,6 +30,7 @@ from .textos import (
     AYUDA_BENEFICIOS,
     AYUDA_CAMPOS,
     DECLARACIONES,
+    MENSAJE_GRUPO_UNICO,
     MENSAJE_MAXIMO,
     MENSAJE_NINGUNO_CON_OTRO,
     MENSAJE_SISBEN_INVALIDO,
@@ -76,7 +77,7 @@ class SolicitudForm(forms.ModelForm):
         empty_value=None,
     )
     grupos_poblacionales = forms.MultipleChoiceField(
-        label="¿Pertenece a alguno de estos grupos? (opcional)",
+        label="¿Pertenece a alguno de estos grupos?",
         choices=GrupoPoblacional.choices,
         widget=forms.CheckboxSelectMultiple,
         required=False,
@@ -196,8 +197,9 @@ class SolicitudForm(forms.ModelForm):
                 datos.update(sector_laboral="", empresa="", cargo="")
             return datos
         grupos = datos.get("grupos_poblacionales") or []
-        if GrupoPoblacional.NINGUNO in grupos and len(grupos) > 1:
-            self.add_error("grupos_poblacionales", MENSAJE_NINGUNO_CON_OTRO)
+        unicas = {GrupoPoblacional.NINGUNO, GrupoPoblacional.NO_RESPONDE} & set(grupos)
+        if unicas and len(grupos) > 1:
+            self.add_error("grupos_poblacionales", MENSAJE_GRUPO_UNICO)
         if GrupoPoblacional.sensibles(grupos) and not datos.get("autoriza_datos_sensibles"):
             self.add_error(
                 "autoriza_datos_sensibles",

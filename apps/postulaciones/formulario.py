@@ -219,6 +219,8 @@ def faltantes_por_fase(postulacion: Postulacion) -> dict[str, list[str]]:
         exigir("datos", formulario, ["afiliacion_eps"])
     if not formulario.otros_apoyos:
         falta["datos"].append("Otros subsidios o apoyos que recibe (o Ninguno)")
+    if not formulario.grupos_poblacionales:
+        falta["datos"].append("Grupo poblacional (o Ninguno, o Prefiero no responder)")
     sensibles = GrupoPoblacional.sensibles(formulario.grupos_poblacionales)
     if sensibles and not formulario.autoriza_datos_sensibles:
         falta["datos"].append("Autorización para tratar los datos de grupo poblacional")

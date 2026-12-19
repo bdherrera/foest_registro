@@ -204,13 +204,14 @@
   // "Ninguno" en otros apoyos y en grupo poblacional: excluye las demás opciones, y marcar otra quita "Ninguno".
   ["otros_apoyos", "grupos_poblacionales"].forEach((nombre) => {
     const casillas = [...document.querySelectorAll(`input[name="${nombre}"]`)];
-    const ninguno = casillas.find((a) => a.value === "ninguno");
-    if (!ninguno) return;
+    const unicas = casillas.filter((a) => a.value === "ninguno" || a.value === "no_responde");
+    if (!unicas.length) return;
     casillas.forEach((a) =>
       a.addEventListener("change", () => {
         if (!a.checked) return;
-        if (a === ninguno) casillas.forEach((o) => { if (o !== ninguno) o.checked = false; });
-        else ninguno.checked = false;
+        casillas.forEach((o) => {
+          if (o !== a && (unicas.includes(a) || unicas.includes(o))) o.checked = false;
+        });
       })
     );
   });

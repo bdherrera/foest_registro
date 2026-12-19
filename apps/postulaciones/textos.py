@@ -16,6 +16,7 @@ MENSAJE_SISBEN_INVALIDO = (
     "ejemplo B4 o C11."
 )
 MENSAJE_NINGUNO_CON_OTRO = "Si marca Ninguno, no marque otra opción."
+MENSAJE_GRUPO_UNICO = "Si marca Ninguno o Prefiero no responder, no marque otra opción."
 
 # Explicación corta de cada opción (Acuerdo 023 de 2025). Se pinta en el formulario; la clave es
 # el valor de ``ModalidadBeneficio`` o el tipo del subsidio o apoyo.
@@ -103,7 +104,7 @@ NOTAS_CAMPOS = {
 
 AUTORIZACION_DATOS_SENSIBLES = (
     "Autorizo de manera expresa el tratamiento de este dato sensible para fines estadísticos y "
-    "de enfoque diferencial del FOEST (Ley 1581 de 2012, art. 6). No es obligatorio responder."
+    "de enfoque diferencial del FOEST (Ley 1581 de 2012, art. 6)."
 )
 
 # Ayuda que se muestra con un "?" junto a la etiqueta del campo; la clave es el nombre del campo.

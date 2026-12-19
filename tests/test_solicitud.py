@@ -30,6 +30,7 @@ def _datos_post(**extra):
         "eps": "Salud Total EPS",
         "afiliacion_eps": "subsidiado",
         "otros_apoyos": ["ninguno"],
+        "grupos_poblacionales": ["ninguno"],
         "trabaja": "no",
         "vivienda": "propia",
         "estrato": "2",
@@ -553,4 +554,18 @@ def test_grupo_poblacional_ninguno_no_pide_autorizacion(client, borrador):
         _url(borrador, "datos"),
         _datos_post(grupos_poblacionales=["ninguno", "victima"], autoriza_datos_sensibles="on"),
     )
-    assert "Si marca Ninguno, no marque otra opción." in respuesta.content.decode()
+    assert (
+        "Si marca Ninguno o Prefiero no responder, no marque otra opción."
+        in respuesta.content.decode()
+    )
+
+
+def test_grupo_poblacional_es_obligatorio_y_se_puede_no_responder(client, borrador):
+    _guardar(client, borrador, _datos_post(grupos_poblacionales=[]))
+    falta = formulario.faltantes_por_fase(borrador)["datos"]
+    assert "Grupo poblacional (o Ninguno, o Prefiero no responder)" in falta
+    _guardar(client, borrador, _datos_post(grupos_poblacionales=["no_responde"]))
+    f = FormularioSolicitud.objects.get(postulacion=borrador)
+    assert f.grupos_poblacionales == ["no_responde"]
+    assert f.autoriza_datos_sensibles is False
+    assert not formulario.faltantes_por_fase(borrador)["datos"]

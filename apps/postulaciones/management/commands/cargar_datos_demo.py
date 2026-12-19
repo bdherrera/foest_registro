@@ -253,6 +253,7 @@ class Command(BaseCommand):
                 "estado_civil": "soltero",
                 "eps": "Salud Total EPS",
                 "otros_apoyos": ["ninguno"],
+                "grupos_poblacionales": ["ninguno"],
                 "afiliacion_eps": "beneficiario",
                 "trabaja": False,
                 "vivienda": "familiar",
