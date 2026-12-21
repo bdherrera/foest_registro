@@ -85,7 +85,11 @@ a:hover { color: var(--azul-oscuro); }
 .marca-entidad strong { display: block; font-size: 1.05rem; letter-spacing: 0; }
 .navegacion { display: flex; align-items: center; gap: 12px; margin-right: 70px; }
 .navegacion form { margin: 0; }
-.boton-nav { margin: 0; padding: 7px 20px; }
+/* Los botones de la barra miden lo mismo: mismo borde, relleno y sin sombra inferior. */
+.navegacion .boton, .navegacion button { margin: 0; padding: 6px 18px; line-height: 1.3; border: 2px solid transparent; box-shadow: none; }
+.navegacion .boton:not(.boton-claro) { border-color: var(--amarillo); }
+.navegacion .boton-claro { border-color: var(--blanco); }
+.navegacion .boton:hover, .navegacion button:hover, .navegacion .boton:active, .navegacion button:active { transform: none; box-shadow: none; }
 
 /* Contenido */
 .contenido {
@@ -280,7 +284,7 @@ tbody tr:hover { background: #fff8d1; }
 @media (max-width: 640px) {
   .encabezado, .contenido { padding-left: 16px; padding-right: 16px; }
   .navegacion { margin-right: 40px; gap: 8px; }
-  .boton-nav { padding: 6px 14px; }
+  .navegacion .boton, .navegacion button { padding: 6px 14px; }
   .tarjeta { padding: 22px; }
   .marca-entidad { display: none; }
   body::before, body::after { width: 140px; height: 140px; }
@@ -360,7 +364,7 @@ tbody tr:hover { background: #fff8d1; }
   .encabezado { flex-wrap: wrap; padding-top: 12px; padding-bottom: 6px; gap: 10px; }
   .marca-foest { font-size: 1.6rem; }
   .navegacion { margin-right: 0; gap: 8px; margin-left: auto; }
-  .boton-nav, .navegacion .boton-claro { padding: 6px 14px; font-size: .85rem; }
+  .navegacion .boton, .navegacion button { padding: 6px 14px; font-size: .85rem; }
   .contenido { padding-top: 8px; }
   .titulo-franja { font-size: 1.15rem; padding: 6px 16px; max-width: 100%; }
   .titulo-grande { font-size: 1.7rem; }
