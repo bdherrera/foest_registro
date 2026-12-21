@@ -408,3 +408,37 @@ def test_sesion_sin_documento_vuelve_a_ingresar(client, beneficiario):
     client.force_login(beneficiario)
     assert client.get(reverse("acceso:vincular")).url == reverse("acceso:ingreso")
     assert client.get(reverse("portal:inicio")).status_code == 302
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("tipo", ["CE", "PPT"])
+def test_ingreso_solo_acepta_cedula_o_tarjeta_de_identidad(client, tipo):
+    respuesta = client.post(
+        reverse("acceso:ingreso"),
+        {"tipo_documento": tipo, "numero_documento": "1000000002", "correo": "a@ejemplo.com"},
+    )
+    assert respuesta.status_code == 200
+    assert "tipo_documento" in respuesta.context["form"].errors
+    assert not mail.outbox
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("numero", ["123Q33463", "ABC12345", "1234", "123456789012"])
+def test_ingreso_rechaza_documentos_con_letras_o_de_largo_invalido(client, numero):
+    respuesta = client.post(
+        reverse("acceso:ingreso"),
+        {"tipo_documento": "CC", "numero_documento": numero, "correo": "a@ejemplo.com"},
+    )
+    assert respuesta.status_code == 200
+    assert "numero_documento" in respuesta.context["form"].errors
+    assert not mail.outbox
+
+
+@pytest.mark.django_db
+def test_ingreso_acepta_tarjeta_de_identidad_con_puntos(client):
+    respuesta = client.post(
+        reverse("acceso:ingreso"),
+        {"tipo_documento": "TI", "numero_documento": "1.012.345.678", "correo": "ti@ejemplo.com"},
+    )
+    assert respuesta.status_code == 302
+    assert client.session["acceso_documento"] == {"tipo": "TI", "numero": "1012345678"}

@@ -2,15 +2,28 @@ from django import forms
 
 from .models import TipoDocumentoIdentidad
 
+# En el ingreso solo se aceptan los documentos de los estudiantes de Tocancipá.
+TIPOS_INGRESO = [
+    (TipoDocumentoIdentidad.CC, TipoDocumentoIdentidad.CC.label),
+    (TipoDocumentoIdentidad.TI, TipoDocumentoIdentidad.TI.label),
+]
+
 
 class DocumentoForm(forms.Form):
-    tipo_documento = forms.ChoiceField(label="Tipo de documento", choices=TipoDocumentoIdentidad)
+    tipo_documento = forms.ChoiceField(label="Tipo de documento", choices=TIPOS_INGRESO)
     numero_documento = forms.RegexField(
         label="Número de documento",
-        regex=r"^[0-9A-Za-z.\- ]{5,20}$",
-        error_messages={"invalid": "Escriba el número sin espacios ni puntos."},
-        widget=forms.TextInput(attrs={"autocomplete": "off"}),
+        regex=r"^[0-9][0-9. ]{4,19}$",
+        error_messages={"invalid": "Escriba solo números, sin letras."},
+        widget=forms.TextInput(attrs={"autocomplete": "off", "inputmode": "numeric"}),
     )
+
+    def clean_numero_documento(self) -> str:
+        numero = self.cleaned_data["numero_documento"]
+        digitos = "".join(ch for ch in numero if ch.isdigit())
+        if not 5 <= len(digitos) <= 11:
+            raise forms.ValidationError("El documento debe tener entre 5 y 11 números.")
+        return digitos
 
 
 class IngresoForm(DocumentoForm):
