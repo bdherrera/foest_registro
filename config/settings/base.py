@@ -13,6 +13,8 @@ environ.Env.read_env(BASE_DIR / ".env")
 SECRET_KEY = env("DJANGO_SECRET_KEY")
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[])
+# Proxies propios delante de Django (Caddy, túnel). Con 0 se usa REMOTE_ADDR tal cual.
+PROXIES_CONFIABLES = env.int("PROXIES_CONFIABLES", default=0)
 
 INSTALLED_APPS = [
     "django.contrib.admin",

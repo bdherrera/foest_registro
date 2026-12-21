@@ -12,6 +12,8 @@ if not CLAMAV_HOST:
 DEBUG = False
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Siempre hay un proxy propio delante (Caddy o el túnel): la IP real va en X-Forwarded-For.
+PROXIES_CONFIABLES = env.int("PROXIES_CONFIABLES", default=1)
 SECURE_SSL_REDIRECT = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True

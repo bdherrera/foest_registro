@@ -9,6 +9,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from . import acceso
 from .formularios import CodigoForm, ConfirmarForm, IngresoForm, VincularForm
+from .red import ip_cliente
 
 SESION_CORREO = "acceso_correo"
 SESION_DOCUMENTO = "acceso_documento"
@@ -16,7 +17,7 @@ INACTIVIDAD_BENEFICIARIO = 30 * 60
 
 
 def _ip(request: HttpRequest) -> str | None:
-    return request.META.get("REMOTE_ADDR")
+    return ip_cliente(request)
 
 
 def _documento(request: HttpRequest) -> tuple[str, str] | None:
