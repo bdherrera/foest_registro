@@ -50,10 +50,36 @@ def _cargar(cliente, documento, contenido=PDF, nombre="soporte.pdf"):
     )
 
 
-def test_inicio_ofrece_iniciar_la_postulacion(sesion, convocatoria):
-    contenido = sesion.get(reverse("portal:inicio")).content.decode()
+def test_sin_postulaciones_va_directo_al_formulario(sesion, convocatoria):
+    assert sesion.get(reverse("portal:inicio")).url == reverse("portal:empezar")
+    contenido = sesion.get(reverse("portal:empezar")).content.decode()
     assert f"Postúlate a FOEST {convocatoria.periodo}" in contenido
     assert reverse("portal:nueva") in contenido
+    assert "Primera vez" in contenido
+
+
+def test_tras_iniciar_sigue_con_sus_datos(sesion):
+    postulacion = _iniciar(sesion)
+    pagina = sesion.get(reverse("portal:postulacion", args=[postulacion.pk]))
+    assert pagina.status_code == 200
+    assert sesion.get(reverse("portal:inicio")).status_code == 200
+
+
+def test_sin_convocatoria_abierta_muestra_aviso(sesion, convocatoria):
+    convocatoria.fecha_cierre = timezone.localdate() - datetime.timedelta(days=1)
+    convocatoria.save()
+    respuesta = sesion.get(reverse("portal:inicio"))
+    assert respuesta.status_code == 200
+    assert "no hay una convocatoria abierta" in respuesta.content.decode()
+    assert sesion.get(reverse("portal:empezar")).url == reverse("portal:inicio")
+
+
+def test_convocatoria_sin_regimen_muestra_aviso(sesion, convocatoria):
+    from apps.convocatorias.models import Regimen
+
+    Regimen.objects.update(vigente_desde="2099-1")
+    contenido = sesion.get(reverse("portal:inicio")).content.decode()
+    assert "todavía no está lista para recibir postulaciones" in contenido
 
 
 def test_iniciar_crea_la_checklist_y_muestra_el_formulario_de_cargue(sesion):
@@ -329,4 +355,4 @@ def test_resumen_muestra_todo_lo_que_se_envia(sesion):
 
 
 def test_el_menu_tiene_mis_datos(sesion):
-    assert reverse("portal:mis_datos") in sesion.get(reverse("portal:inicio")).content.decode()
+    assert reverse("portal:mis_datos") in sesion.get(reverse("portal:empezar")).content.decode()

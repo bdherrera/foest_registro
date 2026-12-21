@@ -1,5 +1,7 @@
 """Portal del beneficiario: iniciar la postulación, cargar soportes y enviarla."""
 
+import logging
+from dataclasses import dataclass
 from pathlib import PurePath
 
 from django.contrib import messages
@@ -35,6 +37,8 @@ from .models import (
 )
 from .permisos import persona_requerida
 
+logger = logging.getLogger(__name__)
+
 D = EstadoDocumento
 P = EstadoPostulacion
 # Beneficios que el beneficiario puede pedir desde el portal.
@@ -66,34 +70,67 @@ def inicio(request: HttpRequest) -> HttpResponse:
     postulaciones = request.persona.postulaciones.select_related("convocatoria").order_by(
         "-convocatoria__periodo"
     )
-    convocatoria = _convocatoria_abierta()
-    propuesta = None
-    activa = (
-        postulaciones.filter(convocatoria=convocatoria)
-        .exclude(estado__in=servicios.ESTADOS_PERMITEN_NUEVA)
-        .exists()
-    )
-    if convocatoria and not activa:
-        try:
-            propuesta = servicios.proponer_tramite(request.persona, convocatoria)
-        except servicios.ReglaIncumplida:
-            convocatoria = None
-    else:
-        convocatoria = None
+    oferta = _oferta(request.persona)
+    if oferta.convocatoria and not postulaciones.exists():
+        # Primer ingreso (o nunca se postuló): va directo a empezar el formulario.
+        return redirect("portal:empezar")
     return render(
         request,
         "portal/inicio.html",
-        {
-            "postulaciones": postulaciones,
-            "convocatoria": convocatoria,
-            "propuesta": propuesta,
-            "tramite_propuesto": Tramite(propuesta.tramite).label if propuesta else "",
-            "es_nueva_oportunidad": bool(
-                convocatoria and postulaciones.filter(convocatoria=convocatoria).exists()
-            ),
-            "beneficios": [(b.value, b.label) for b in BENEFICIOS_PORTAL],
-        },
+        {"postulaciones": postulaciones, "aviso": oferta.aviso, **_contexto_oferta(oferta)},
     )
+
+
+@persona_requerida
+@require_GET
+def empezar(request: HttpRequest) -> HttpResponse:
+    """Primer paso del formulario: el trámite que le corresponde y los beneficios que pide."""
+    oferta = _oferta(request.persona)
+    if oferta.convocatoria is None:
+        return redirect("portal:inicio")
+    return render(request, "portal/empezar.html", _contexto_oferta(oferta))
+
+
+@dataclass
+class _Oferta:
+    """Convocatoria en la que la persona puede iniciar una postulación, o por qué no puede."""
+
+    convocatoria: Convocatoria | None = None
+    propuesta: servicios.Propuesta | None = None
+    es_nueva_oportunidad: bool = False
+    aviso: str = ""
+
+
+def _oferta(persona) -> _Oferta:
+    convocatoria = _convocatoria_abierta()
+    if convocatoria is None:
+        return _Oferta(
+            aviso="En este momento no hay una convocatoria abierta. Cuando se abra, desde aquí "
+            "podrá iniciar su postulación."
+        )
+    en_convocatoria = persona.postulaciones.filter(convocatoria=convocatoria)
+    if en_convocatoria.exclude(estado__in=servicios.ESTADOS_PERMITEN_NUEVA).exists():
+        return _Oferta()  # ya tiene una postulación en curso: la ve en la tabla
+    try:
+        propuesta = servicios.proponer_tramite(persona, convocatoria)
+    except servicios.ReglaIncumplida as error:
+        logger.warning("No se puede ofrecer la convocatoria %s: %s", convocatoria, error)
+        return _Oferta(
+            aviso=f"La convocatoria {convocatoria.periodo} todavía no está lista para recibir "
+            "postulaciones. Intente más tarde o comuníquese con FOEST."
+        )
+    return _Oferta(convocatoria, propuesta, en_convocatoria.exists())
+
+
+def _contexto_oferta(oferta: _Oferta) -> dict:
+    propuesta = oferta.propuesta
+    return {
+        "convocatoria": oferta.convocatoria,
+        "propuesta": propuesta,
+        "tramite_propuesto": Tramite(propuesta.tramite).label if propuesta else "",
+        "es_nueva_oportunidad": oferta.es_nueva_oportunidad,
+        "beneficios": [(b.value, b.label) for b in BENEFICIOS_PORTAL],
+    }
 
 
 @persona_requerida

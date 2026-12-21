@@ -7,6 +7,7 @@ app_name = "portal"
 urlpatterns = [
     path("", vistas_portal.inicio, name="inicio"),
     path("mis-datos/", vistas_portal.mis_datos, name="mis_datos"),
+    path("postulaciones/empezar/", vistas_portal.empezar, name="empezar"),
     path("postulaciones/nueva/", vistas_portal.nueva, name="nueva"),
     path("postulaciones/<uuid:pk>/", vistas_portal.postulacion, name="postulacion"),
     path("postulaciones/<uuid:pk>/solicitud/", vistas_solicitud.solicitud, name="solicitud"),

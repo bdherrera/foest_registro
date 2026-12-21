@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block titulo %}Formulario de postulación · FOEST{% endblock %}
+{% block contenido %}
+<p class="titulo-grande">Hola, <span>{{ request.persona.nombres }}</span></p>
+<h1 class="titulo-franja">Postúlate a FOEST {{ convocatoria.periodo }}</h1>
+{% include "portal/_iniciar_postulacion.html" %}
+{% endblock %}

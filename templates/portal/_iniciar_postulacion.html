@@ -1,0 +1,18 @@
+<div class="tarjeta">
+  {% if es_nueva_oportunidad %}
+    <div class="aviso"><span>Su postulación anterior en esta convocatoria no continuó. Como la convocatoria sigue abierta, puede presentar una nueva. Los documentos que ya le aprobaron y no vencen se reutilizan.</span></div>
+  {% endif %}
+  <p>Primero elija los beneficios; luego seguirá con sus datos, el formulario de solicitud y los documentos.</p>
+  <p>Inscripciones hasta el <strong>{{ convocatoria.fecha_cierre|date:"j \d\e F \d\e Y" }}</strong>.</p>
+  <p>Su trámite: <span class="etiqueta">{{ tramite_propuesto }}</span> · Régimen {{ propuesta.regimen }}<br>
+    <small class="texto-suave">{{ propuesta.motivo }}</small></p>
+  <form method="post" action="{% url 'portal:nueva' %}">{% csrf_token %}
+    <fieldset class="opciones">
+      <legend>¿Qué beneficios solicita?</legend>
+      {% for valor, texto in beneficios %}
+        <label class="opcion"><input type="checkbox" name="beneficios" value="{{ valor }}"{% if forloop.first %} checked{% endif %}> {{ texto }}</label>
+      {% endfor %}
+    </fieldset>
+    <button type="submit">Continuar con el formulario</button>
+  </form>
+</div>
