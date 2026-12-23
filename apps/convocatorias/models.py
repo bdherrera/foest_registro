@@ -64,7 +64,7 @@ class Convocatoria(ModeloBase):
         max_length=12, choices=EstadoConvocatoria.choices, default=EstadoConvocatoria.PREPARACION
     )
     dias_subsanacion = models.PositiveSmallIntegerField(
-        default=9, help_text="Días hábiles para corregir un documento observado"
+        default=15, help_text="Días hábiles para corregir un documento observado"
     )
 
     class Meta:

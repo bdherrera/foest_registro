@@ -262,7 +262,7 @@ Cada documento tiene su propia máquina de estados: `Pendiente` / `Reutilizado` 
 2. **Postulación:** el sistema propone el trámite y el régimen según su historial. Se genera el checklist de documentos. El beneficiario completa *Mis datos*, los datos académicos, los beneficios que pide y el formulario GE-F041.
 3. **Cargue:** cada soporte pasa por `cargue_seguro` (ver [Seguridad](#seguridad)) y se guarda en el bucket privado.
 4. **Envío:** la máquina de estados exige convocatoria abierta, datos de contacto, formulario completo y documentos obligatorios. El estudiante descarga el formulario en PDF, lo firma en físico y sube el escaneado.
-5. **Revisión (gestor):** el revisor valida (`Cumple`) u observa (`Subsanable`) cada documento. Si hay observaciones, la postulación pasa a *Subsanación* con **9 días hábiles** de plazo (`Convocatoria.dias_subsanacion`).
+5. **Revisión (gestor):** el revisor valida (`Cumple`) u observa (`Subsanable`) cada documento. Si hay observaciones, la postulación pasa a *Subsanación* con **15 días hábiles** de plazo (`Convocatoria.dias_subsanacion`).
 6. **Radicado:** la radicación de la carpeta física es un proceso aparte de la Alcaldía. El sistema solo registra número de sticker, fecha, número de carpeta y quién recibió. Es **obligatorio antes de "Cumple"**.
 7. **Cálculo:** el gestor calcula el valor de cada beneficio con la `ReglaCalculo` del régimen. Modos: porcentaje de la matrícula, recorridos de transporte, SMDLV por mes, o valor fijo en SMMLV. El resultado y el detalle de cómo se obtuvo se guardan; el valor autorizado y el pagado se registran aparte.
 8. **Decisión y aviso:** el estado final dispara un correo al estudiante.
