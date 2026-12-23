@@ -43,4 +43,6 @@ jobs:
       - name: Pruebas
         run: pytest
       - name: Vulnerabilidades en dependencias
-        run: pip-audit -r requirements/base.txt
+        # CVE-2026-137940 (pillow 13.0.0): sin versión corregida al 2026-12-23. Quitar la excepción
+        # en cuanto Pillow publique el arreglo y se actualice requirements/base.txt.
+        run: pip-audit -r requirements/base.txt --ignore-vuln CVE-2026-137940
