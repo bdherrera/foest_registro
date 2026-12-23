@@ -15,6 +15,9 @@ MENSAJE_SISBEN_INVALIDO = (
     "Escriba el grupo como aparece en su consulta del SISBÉN: una letra y un número, por "
     "ejemplo B4 o C11."
 )
+MENSAJE_PROMEDIO_INVALIDO = (
+    "Escriba el promedio de 0 a 5, con máximo dos decimales. Por ejemplo: 4,2 o 4,25."
+)
 MENSAJE_NINGUNO_CON_OTRO = "Si marca Ninguno, no marque otra opción."
 MENSAJE_GRUPO_UNICO = "Si marca Ninguno o Prefiero no responder, no marque otra opción."
 
@@ -97,6 +100,10 @@ def _ayuda_sisben() -> str:
 # Nota corta que se muestra debajo del campo; la clave es el nombre del campo.
 NOTAS_CAMPOS = {
     "municipio_destino": "Cualquier municipio de Colombia. Escriba y elija de la lista.",
+    "promedio_once": (
+        "De 0 a 5, por ejemplo 4,2. Si su colegio califica sobre 100, divida entre 20: 84 "
+        "equivale a 4,2."
+    ),
     "nequi": "No lo cambie hasta recibir los giros. Debe estar a su nombre.",
     "institucion_texto": "Escriba parte del nombre y elíjala de la lista del SNIES.",
     "programa_texto": "Elija el programa de la lista. Si no aparece, comuníquese con FOEST.",

@@ -33,6 +33,7 @@ from .textos import (
     MENSAJE_GRUPO_UNICO,
     MENSAJE_MAXIMO,
     MENSAJE_NINGUNO_CON_OTRO,
+    MENSAJE_PROMEDIO_INVALIDO,
     MENSAJE_SISBEN_INVALIDO,
     NOTAS_CAMPOS,
 )
@@ -68,6 +69,35 @@ def _telefono(valor: str) -> str:
     return digitos
 
 
+class PromedioField(forms.DecimalField):
+    """Promedio de 0 a 5 con máximo dos decimales. Acepta coma o punto y lo muestra con coma."""
+
+    def __init__(self, **kwargs):
+        super().__init__(
+            min_value=0,
+            max_value=5,
+            max_digits=3,
+            decimal_places=2,
+            widget=forms.TextInput(
+                attrs={
+                    "inputmode": "decimal",
+                    "autocomplete": "off",
+                    "placeholder": "Ej.: 4,2",
+                }
+            ),
+            **kwargs,
+        )
+
+    def clean(self, value):
+        try:
+            return super().clean(str(value or "").strip().replace(",", "."))
+        except forms.ValidationError as error:
+            raise forms.ValidationError(MENSAJE_PROMEDIO_INVALIDO) from error
+
+    def prepare_value(self, value):
+        return value if value is None else str(value).replace(".", ",")
+
+
 class SolicitudForm(forms.ModelForm):
     trabaja = forms.TypedChoiceField(
         label="¿Trabaja actualmente?",
@@ -100,6 +130,7 @@ class SolicitudForm(forms.ModelForm):
         required=False,
     )
 
+    promedio_once = PromedioField(label="Promedio de grado once", required=False)
     municipio_destino = forms.CharField(
         label="Destino (ciudad o municipio)",
         required=False,
@@ -120,7 +151,6 @@ class SolicitudForm(forms.ModelForm):
             "emergencia_telefono": forms.TextInput(attrs={"inputmode": "tel"}),
             "nequi": forms.TextInput(attrs={"inputmode": "tel"}),
             "valor_matricula": forms.NumberInput(attrs={"inputmode": "numeric", "step": "1"}),
-            "promedio_once": forms.NumberInput(attrs={"step": "0.01"}),
         }
         labels = {"autoriza_datos_sensibles": ""}
 
