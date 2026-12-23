@@ -300,6 +300,17 @@ def es_correccion_sin_enviar(documento: DocumentoRequerido) -> bool:
     )
 
 
+def foto_para_formulario(documentos: Iterable[DocumentoRequerido]) -> tuple[bool, Archivo | None]:
+    """Si la checklist pide la foto 3x4, y la imagen que se imprime en el GE-F041 (si ya está).
+
+    Una foto guardada como PDF (cargada antes de este cambio) no se puede imprimir en el
+    formulario: hay que volver a tomarla o cargarla.
+    """
+    fotos = [d for d in documentos if d.requisito.tipo_documento.es_foto]
+    lista = next((d.archivo for d in fotos if d.archivo and d.archivo.es_imagen), None)
+    return bool(fotos), lista
+
+
 def cargar_archivo(
     documento: DocumentoRequerido,
     subido: UploadedFile | list[UploadedFile],
@@ -307,7 +318,8 @@ def cargar_archivo(
 ) -> DocumentoRequerido:
     """Guarda una versión nueva del soporte y pasa el documento a revisión.
 
-    Acepta un PDF o una o varias fotos (que se unen en un PDF). Todo pasa por el antivirus.
+    Acepta un PDF o una o varias fotos (que se unen en un PDF). La foto 3x4 es una sola imagen y
+    se guarda como JPG. Todo pasa por el antivirus.
     La conversión y el antivirus se hacen antes de bloquear filas, porque pueden tardar.
     """
     if documento.postulacion.persona.usuario_id != usuario.pk:
@@ -318,8 +330,12 @@ def cargar_archivo(
             "Lo que eligió pesa demasiado. Cargue un PDF de hasta 10 MB, o fotos que sumen "
             "hasta 50 MB"
         )
+    if documento.requisito.tipo_documento.es_foto:
+        preparar, mime = cargue_seguro.preparar_foto, cargue_seguro.JPG
+    else:
+        preparar, mime = cargue_seguro.preparar, cargue_seguro.PDF
     try:
-        contenido, nombre = cargue_seguro.preparar([(s.name, s.read()) for s in subidos])
+        contenido, nombre = preparar([(s.name, s.read()) for s in subidos])
         if len(contenido) > TAMANO_MAXIMO:
             raise ReglaIncumplida(
                 "El archivo supera 10 MB. Cargue uno más liviano o menos fotos por documento"
@@ -331,7 +347,6 @@ def cargar_archivo(
         raise ReglaIncumplida(
             "No se pudo revisar el archivo con el antivirus. Intente de nuevo en unos minutos"
         ) from error
-    mime = cargue_seguro.PDF
     subido = ContentFile(contenido, name=nombre)
     huella = hashlib.sha256(contenido)
 

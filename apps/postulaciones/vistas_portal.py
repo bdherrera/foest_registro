@@ -197,6 +197,7 @@ def _contexto_avance(request: HttpRequest, postulacion: Postulacion, documentos:
     """Pasos y conteo de documentos obligatorios, que cambian con cada cargue."""
     obligatorios = [d for d in documentos if d.requisito.obligatorio]
     cargados = [d for d in obligatorios if d.archivo_id]
+    pide_foto, foto = servicios.foto_para_formulario(documentos)
     pasos = _pasos(postulacion, len(cargados), len(obligatorios))
     paso_actual = _paso_actual(request, pasos)
     for paso in pasos:
@@ -207,6 +208,7 @@ def _contexto_avance(request: HttpRequest, postulacion: Postulacion, documentos:
         "total_obligatorios": len(obligatorios),
         "total_cargados": len(cargados),
         "en_borrador": postulacion.estado == P.BORRADOR,
+        "falta_foto": pide_foto and foto is None,
     }
 
 
@@ -261,7 +263,7 @@ def _responder_documento(
     postulacion = _mi_postulacion(request, documento.postulacion_id)
     documentos = list(postulacion.documentos.select_related("requisito__tipo_documento", "archivo"))
     actual = next(d for d in documentos if d.pk == documento.pk)
-    contexto = _contexto_avance(request, postulacion, documentos)
+    contexto = {"postulacion": postulacion, **_contexto_avance(request, postulacion, documentos)}
     partes = {
         f"documento-{actual.pk}": render_to_string(
             "portal/_documento.html",
@@ -271,6 +273,9 @@ def _responder_documento(
     }
     if contexto["en_borrador"]:
         partes["pasos"] = render_to_string("portal/_pasos.html", contexto, request)
+        partes["descargar-formulario"] = render_to_string(
+            "portal/_descargar_formulario.html", contexto, request
+        )
         partes["avance"] = render_to_string("portal/_avance.html", contexto, request)
     return JsonResponse({"ok": not error, "mensaje": error or exito, "partes": partes})
 
@@ -491,13 +496,19 @@ def resumen(request: HttpRequest, pk) -> HttpResponse:
 @persona_requerida
 @require_GET
 def formulario(request: HttpRequest, pk) -> HttpResponse:
-    """Formulario en PDF con los datos registrados, para imprimir y firmar."""
+    """Formulario en PDF con los datos y la foto registrados, para imprimir y firmar."""
     postulacion = _mi_postulacion(request, pk)
     faltan = datos_completos(postulacion)
     if faltan:
         messages.error(request, f"Para descargar el formulario: {faltan.lower()}")
         return redirect("portal:postulacion", pk=pk)
-    contenido = formulario_pdf.generar(postulacion)
+    pide_foto, foto = servicios.foto_para_formulario(
+        postulacion.documentos.select_related("requisito__tipo_documento", "archivo")
+    )
+    if pide_foto and foto is None:
+        messages.error(request, "Para descargar el formulario, primero tome o cargue su foto 3x4")
+        return _a_documentos(pk)
+    contenido = formulario_pdf.generar(postulacion, foto)
     _auditar(request, "formulario.descargar", postulacion, {}, {})
     respuesta = HttpResponse(contenido, content_type="application/pdf")
     nombre = f"formulario-foest-{postulacion.convocatoria.periodo}.pdf"

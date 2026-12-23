@@ -279,6 +279,10 @@ class Archivo(ModeloBase):
             )
         ]
 
+    @property
+    def es_imagen(self) -> bool:
+        return self.tipo_mime.startswith("image/")
+
 
 class DocumentoRequerido(ModeloBase):
     """Ítem de la checklist de una postulación."""

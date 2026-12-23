@@ -96,6 +96,10 @@ class Corte(ModeloBase):
         return f"{self.convocatoria.periodo} corte {self.numero}"
 
 
+# Códigos con los que FOEST puede crear la foto 3x4 en la matriz de requisitos.
+CODIGOS_FOTO = ("foto", "fotografia")
+
+
 class TipoDocumento(ModeloBase):
     """Clase de soporte (diploma, pagaré, matrícula…)."""
 
@@ -118,6 +122,11 @@ class TipoDocumento(ModeloBase):
 
     def __str__(self) -> str:
         return self.nombre
+
+    @property
+    def es_foto(self) -> bool:
+        """La foto 3x4: se toma con la cámara o se carga, y sale impresa en el GE-F041."""
+        return self.codigo in CODIGOS_FOTO
 
 
 class Requisito(ModeloBase):

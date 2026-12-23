@@ -377,6 +377,33 @@ tbody tr:hover { background: #fff8d1; }
 .subida-exito { border-left-color: var(--exito); }
 .subida-error { border-left-color: var(--error); }
 .subida-error .subida-estado { color: var(--error); font-weight: 600; }
+
+/* Foto 3x4 con la cámara: el botón solo aparece si el navegador puede abrirla */
+.solo-camara { display: none; }
+.con-camara .solo-camara { display: revert; }
+.con-camara .sin-camara { display: none; }
+.camara {
+  width: min(400px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 18px;
+  color: var(--tinta); border: 2px solid var(--borde); border-radius: 14px; box-shadow: var(--sombra);
+}
+.camara::backdrop { background: rgba(10, 20, 80, .65); }
+.camara h2 { margin: 0; }
+.camara-ayuda { margin: 6px 0 12px; font-size: .9rem; }
+/* El ancho también depende del alto de la pantalla, para que los botones siempre se vean */
+.camara-marco {
+  position: relative; width: min(100%, 38dvh); aspect-ratio: 3 / 4; margin: 0 auto; overflow: hidden;
+  background: var(--tinta); border-radius: 8px;
+}
+.camara-marco video, .camara-marco canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+.camara-marco video { transform: scaleX(-1); } /* como un espejo; la foto queda al derecho */
+.camara-guia {
+  position: absolute; left: 50%; top: 44%; width: 58%; height: 60%; transform: translate(-50%, -50%);
+  border: 3px dashed var(--amarillo); border-radius: 50%; box-shadow: 0 0 0 100vmax rgba(10, 20, 80, .35);
+}
+.camara-estado { margin: 10px 0; text-align: center; font-weight: 600; }
+.camara-estado:empty { margin: 0; }
+.camara-botones { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
+.camara-botones button { margin: 0; }
 .enviar { margin-top: 24px; text-align: center; }
 .visualmente-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .documento-cargue input[type="file"]::file-selector-button {

@@ -1,8 +1,9 @@
 """Cargue seguro de soportes: tipo real, fotos a PDF, PDF peligrosos y antivirus.
 
-Todo soporte se guarda como PDF. Las fotos del celular (una o varias, por ejemplo cédula por
-ambas caras) se unen en un solo PDF, enderezadas y sin metadatos (los EXIF pueden traer la
-ubicación GPS de la casa del estudiante).
+Todo soporte se guarda como PDF, salvo la foto 3x4, que queda en JPG para imprimirla en el
+GE-F041. Las fotos del celular (una o varias, por ejemplo cédula por ambas caras) se unen en un
+solo PDF. Todas quedan enderezadas y sin metadatos (los EXIF pueden traer la ubicación GPS de la
+casa del estudiante).
 """
 
 from __future__ import annotations
@@ -18,12 +19,14 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 logger = logging.getLogger(__name__)
 
 PDF = "application/pdf"
+JPG = "image/jpeg"
 FIRMAS = {
     b"%PDF-": PDF,
-    b"\xff\xd8\xff": "image/jpeg",
+    b"\xff\xd8\xff": JPG,
     b"\x89PNG\r\n\x1a\n": "image/png",
 }
 MAXIMO_FOTOS = 10
+FOTO_3X4 = (900, 1200)  # píxeles: 3 × 4 cm a 760 ppp, unos 200 KB
 LADO_MAXIMO = 2200  # píxeles: legible al imprimir en carta, sin archivos enormes
 # Partes de un PDF que pueden ejecutar acciones o esconder otros archivos.
 PDF_PELIGROSO = (b"/JavaScript", b"/JS ", b"/JS(", b"/Launch", b"/EmbeddedFile", b"/RichMedia")
@@ -56,20 +59,22 @@ def revisar_pdf(contenido: bytes) -> None:
         )
 
 
+def _abrir_limpia(contenido: bytes) -> Image.Image:
+    """La foto enderezada y sin metadatos (se copian solo los píxeles), de lado máximo limitado."""
+    try:
+        with Image.open(io.BytesIO(contenido)) as imagen:
+            imagen = ImageOps.exif_transpose(imagen)
+            imagen.thumbnail((LADO_MAXIMO, LADO_MAXIMO))
+            limpia = Image.new("RGB", imagen.size, "white")
+            limpia.paste(imagen.convert("RGBA"), mask=imagen.convert("RGBA").split()[-1])
+            return limpia
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
+        raise ArchivoRechazado("Una de las fotos está dañada o no es una imagen") from error
+
+
 def fotos_a_pdf(fotos: list[bytes]) -> bytes:
     """Une una o varias fotos en un PDF, una por página, enderezadas y sin metadatos."""
-    paginas = []
-    for contenido in fotos:
-        try:
-            with Image.open(io.BytesIO(contenido)) as imagen:
-                imagen = ImageOps.exif_transpose(imagen)
-                imagen.thumbnail((LADO_MAXIMO, LADO_MAXIMO))
-                # Se copian solo los píxeles: así no pasa ningún metadato al PDF.
-                limpia = Image.new("RGB", imagen.size, "white")
-                limpia.paste(imagen.convert("RGBA"), mask=imagen.convert("RGBA").split()[-1])
-                paginas.append(limpia)
-        except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
-            raise ArchivoRechazado("Una de las fotos está dañada o no es una imagen") from error
+    paginas = [_abrir_limpia(contenido) for contenido in fotos]
     salida = io.BytesIO()
     paginas[0].save(
         salida, "PDF", save_all=True, append_images=paginas[1:], resolution=200.0, quality=85
@@ -97,6 +102,29 @@ def preparar(archivos: list[tuple[str, bytes]]) -> tuple[bytes, str]:
     if len(archivos) > MAXIMO_FOTOS:
         raise ArchivoRechazado(f"Cargue máximo {MAXIMO_FOTOS} fotos por documento")
     return fotos_a_pdf([contenido for _, contenido in archivos]), f"{nombre}.pdf"
+
+
+def preparar_foto(archivos: list[tuple[str, bytes]]) -> tuple[bytes, str]:
+    """Foto 3x4: una sola imagen, recortada a esa proporción y guardada como JPG.
+
+    El recorte es centrado a lo ancho y deja más arriba que abajo, donde suele estar la cara. La
+    que se toma con la cámara ya llega en 3x4, así que no pierde nada.
+    """
+    if not archivos:
+        raise ArchivoRechazado("Tome o elija una foto")
+    if len(archivos) > 1:
+        raise ArchivoRechazado("Cargue una sola foto")
+    nombre, contenido = archivos[0]
+    if tipo_real(contenido[:16]) in (None, PDF):
+        raise ArchivoRechazado("La foto debe ser una imagen JPG o PNG, no un PDF")
+    foto = _abrir_limpia(contenido)
+    ancho, alto = FOTO_3X4
+    escala = min(1, foto.width / ancho, foto.height / alto)  # una foto pequeña no se agranda
+    tamano = (max(3, round(ancho * escala)), max(4, round(alto * escala)))
+    foto = ImageOps.fit(foto, tamano, Image.Resampling.LANCZOS, centering=(0.5, 0.35))
+    salida = io.BytesIO()
+    foto.save(salida, "JPEG", quality=88)
+    return salida.getvalue(), f"{nombre.rsplit('.', 1)[0][:200] or 'foto'}.jpg"
 
 
 # --- Antivirus (ClamAV) ----------------------------------------------------------------------

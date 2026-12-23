@@ -5,6 +5,7 @@ Nunca se ejecuta con DEBUG apagado. Los valores (SMMLV, tarifas, porcentajes) so
 """
 
 import datetime
+import io
 from decimal import Decimal
 
 from django.conf import settings
@@ -13,6 +14,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
+from PIL import Image, ImageDraw
 
 from apps.catalogos.models import (
     DestinoTransporte,
@@ -83,6 +85,17 @@ def _pdf(texto: str) -> bytes:
         f"trailer<</Size {len(objetos) + 1}/Root 1 0 R>>\nstartxref\n{inicio_xref}\n%%EOF".encode()
     )
     return bytes(salida)
+
+
+def _foto_demo() -> bytes:
+    """Silueta dibujada en 3x4: nunca la cara de una persona real."""
+    imagen = Image.new("RGB", (600, 800), "#dfe6fb")
+    dibujo = ImageDraw.Draw(imagen)
+    dibujo.ellipse((190, 170, 410, 460), fill="#5b6485")
+    dibujo.ellipse((80, 500, 520, 1100), fill="#5b6485")
+    salida = io.BytesIO()
+    imagen.save(salida, "JPEG", quality=88)
+    return salida.getvalue()
 
 
 def _usuario(correo: str, rol: str, clave: str | None = None) -> Usuario:
@@ -276,12 +289,14 @@ class Command(BaseCommand):
         formulario_ge.sincronizar_calculo(postulacion)
         if postulacion.estado == EstadoPostulacion.BORRADOR:
             for documento in postulacion.documentos.select_related("requisito__tipo_documento"):
-                nombre = documento.requisito.tipo_documento.nombre
-                texto = nombre.encode("latin-1", "replace").decode("latin-1")
-                archivo = SimpleUploadedFile(
-                    f"{documento.requisito.tipo_documento.codigo}.pdf",
-                    _pdf(f"{texto} - documento de prueba"),
-                )
+                tipo = documento.requisito.tipo_documento
+                if tipo.es_foto:
+                    archivo = SimpleUploadedFile("foto-3x4.jpg", _foto_demo())
+                else:
+                    texto = tipo.nombre.encode("latin-1", "replace").decode("latin-1")
+                    archivo = SimpleUploadedFile(
+                        f"{tipo.codigo}.pdf", _pdf(f"{texto} - documento de prueba")
+                    )
                 servicios.cargar_archivo(documento, archivo, estudiante)
             maquina_postulacion.transicionar(postulacion, EstadoPostulacion.PRESENTADA, estudiante)
             maquina_postulacion.transicionar(postulacion, EstadoPostulacion.EN_REVISION, revisor)

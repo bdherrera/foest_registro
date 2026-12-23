@@ -51,14 +51,7 @@
 {% if not en_borrador or paso_actual == "documentos" %}
 <div class="tarjeta" id="documentos">
   {% if en_borrador %}<h2>3. Documentos</h2>
-    <div class="aviso aviso-formulario">
-      {% if pasos.0.hecho and pasos.1.hecho %}
-        <span>El <strong>formulario firmado</strong> se genera con sus datos: descárguelo, imprímalo, fírmelo y cárguelo escaneado o en foto.</span>
-        <a class="boton boton-pequeno" href="{% url 'portal:formulario' postulacion.pk %}">Descargar formulario</a>
-      {% else %}
-        <span>Complete los pasos 1 y 2 para descargar el formulario GE-F041 diligenciado que debe firmar.</span>
-      {% endif %}
-    </div>
+    {% include "portal/_descargar_formulario.html" %}
   {% endif %}
   {% if en_borrador %}
     {% include "portal/_avance.html" %}
@@ -104,5 +97,7 @@
   {% endif %}
 </div>
 {% endif %}
+{% include "portal/_camara.html" %}
 <script src="{% static 'js/cargar-documentos.js' %}" defer></script>
+<script src="{% static 'js/tomar-foto.js' %}" defer></script>
 {% endblock %}

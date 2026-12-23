@@ -1,0 +1,17 @@
+<dialog class="camara" id="camara" aria-labelledby="camara-titulo">
+  <h2 id="camara-titulo">Foto 3x4</h2>
+  <p class="camara-ayuda">Fondo claro, buena luz, de frente y sin gorra ni gafas oscuras. Ubique la cara dentro del óvalo.</p>
+  <div class="camara-marco">
+    <video playsinline muted autoplay></video>
+    <canvas hidden role="img" aria-label="Foto tomada"></canvas>
+    <span class="camara-guia" aria-hidden="true"></span>
+  </div>
+  <p class="camara-estado" role="status"></p>
+  <div class="camara-botones">
+    <button type="button" data-accion="tomar">Tomar foto</button>
+    <button type="button" data-accion="usar">Usar esta foto</button>
+    <button type="button" class="boton-secundario" data-accion="repetir">Repetir</button>
+    <button type="button" data-accion="elegir">Elegir un archivo</button>
+    <button type="button" class="boton-secundario" data-accion="cancelar">Cancelar</button>
+  </div>
+</dialog>
