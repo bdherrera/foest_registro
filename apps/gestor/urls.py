@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import vistas
+from . import vistas, vistas_catalogo
 
 app_name = "gestor"
 
@@ -14,6 +14,8 @@ urlpatterns = [
         name="entrar",
     ),
     path("", vistas.bandeja, name="bandeja"),
+    path("catalogo/", vistas_catalogo.catalogo, name="catalogo"),
+    path("catalogo/cargar/", vistas_catalogo.cargar, name="cargar_catalogo"),
     path("exportar/", vistas.exportar, name="exportar"),
     path("postulaciones/<uuid:pk>/", vistas.postulacion, name="postulacion"),
     path("postulaciones/<uuid:pk>/estado/", vistas.cambiar_estado, name="cambiar_estado"),

@@ -1,5 +1,8 @@
 """Catálogos de referencia: instituciones y programas."""
 
+import uuid
+
+from django.conf import settings
 from django.db import models
 
 from apps.nucleo.models import ModeloBase
@@ -108,3 +111,38 @@ class Municipio(ModeloBase):
         if self.nombre == self.departamento:
             return self.nombre
         return f"{self.nombre} - {self.departamento}"
+
+
+class EstadoCarga(models.TextChoices):
+    EN_PROCESO = "en_proceso", "En proceso"
+    LISTA = "lista", "Lista"
+    FALLIDA = "fallida", "No se cargó"
+
+
+def ruta_carga(_instancia: "CargaSnies", _nombre: str) -> str:
+    return f"catalogos/snies/{uuid.uuid4()}.xlsx"
+
+
+class CargaSnies(ModeloBase):
+    """Listado del SNIES que subió el coordinador y su resultado.
+
+    El archivo se borra al terminar: solo hace falta para que lo lea la tarea.
+    """
+
+    archivo = models.FileField(upload_to=ruta_carga, max_length=255, blank=True)
+    nombre_original = models.CharField(max_length=255)
+    estado = models.CharField(
+        max_length=10, choices=EstadoCarga.choices, default=EstadoCarga.EN_PROCESO
+    )
+    mensaje = models.CharField(max_length=500, blank=True)
+    subido_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        verbose_name = "carga del SNIES"
+        verbose_name_plural = "cargas del SNIES"
+        ordering = ["-creado_en"]
+
+    def __str__(self) -> str:
+        return f"{self.nombre_original} ({self.get_estado_display()})"
