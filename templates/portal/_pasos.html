@@ -1,0 +1,7 @@
+<ol class="pasos" id="pasos" aria-label="Pasos de la postulación">
+  {% for paso in pasos %}
+    <li class="paso{% if paso.hecho %} paso-hecho{% endif %}{% if paso.actual %} paso-actual{% endif %}">
+      <a href="{{ paso.url }}"{% if paso.actual %} aria-current="step"{% endif %}><span class="paso-numero">{% if paso.hecho %}✓{% else %}{{ forloop.counter }}{% endif %}</span> <span class="paso-nombre">{{ paso.nombre }}</span></a>
+    </li>
+  {% endfor %}
+</ol>

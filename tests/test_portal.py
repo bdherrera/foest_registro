@@ -139,6 +139,39 @@ def test_rechaza_archivos_que_no_son_pdf_ni_imagen(sesion):
     assert "Solo se aceptan archivos PDF, JPG o PNG" in mensajes
 
 
+def _cargar_sin_recargar(cliente, documento, contenido=PDF, nombre="soporte.pdf"):
+    return cliente.post(
+        reverse("portal:cargar", args=[documento.pk]),
+        {"archivo": SimpleUploadedFile(nombre, contenido, content_type="application/pdf")},
+        headers={"accept": "application/json"},
+    )
+
+
+def test_cargar_sin_recargar_devuelve_solo_lo_que_cambia(sesion):
+    postulacion = _iniciar(sesion)
+    documento = postulacion.documentos.filter(requisito__obligatorio=True).first()
+    respuesta = _cargar_sin_recargar(sesion, documento)
+    datos = respuesta.json()
+    assert datos["ok"]
+    assert datos["mensaje"].startswith("Se cargó")
+    assert set(datos["partes"]) == {f"documento-{documento.pk}", "pasos", "avance"}
+    assert "Ver soporte.pdf" in datos["partes"][f"documento-{documento.pk}"]
+    assert "Reemplazar" in datos["partes"][f"documento-{documento.pk}"]
+    assert "1 de " in datos["partes"]["avance"]
+    # El mensaje ya se mostró: no debe repetirse en la siguiente página.
+    pagina = sesion.get(reverse("portal:postulacion", args=[postulacion.pk]) + "?paso=documentos")
+    assert "Se cargó" not in pagina.content.decode()
+
+
+def test_cargar_sin_recargar_informa_el_error(sesion):
+    documento = _iniciar(sesion).documentos.first()
+    datos = _cargar_sin_recargar(sesion, documento, b"MZ ejecutable", "virus.pdf").json()
+    assert not datos["ok"]
+    assert datos["mensaje"]
+    documento.refresh_from_db()
+    assert documento.archivo is None
+
+
 def test_no_envia_si_faltan_documentos(sesion):
     postulacion = _iniciar(sesion)
     _academicos(sesion, postulacion)
