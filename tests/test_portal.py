@@ -259,8 +259,8 @@ def test_rechaza_radicado_repetido(sesion, convocatoria, regimen_2025):
     assert postulacion.numero_radicado == ""
 
 
-def test_subsanacion_da_nueve_dias_habiles(convocatoria):
-    assert convocatoria.dias_subsanacion == 9
+def test_subsanacion_da_quince_dias_habiles(convocatoria):
+    assert convocatoria.dias_subsanacion == 15
 
 
 # --- Mis datos, datos académicos y resumen ----------------------------------------------------
