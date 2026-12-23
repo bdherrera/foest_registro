@@ -19,6 +19,8 @@
 }
 
 * { box-sizing: border-box; }
+/* Lo que el código oculta con el atributo hidden queda oculto, aunque su clase defina display. */
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
