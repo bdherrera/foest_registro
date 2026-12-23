@@ -154,7 +154,12 @@ def test_cargar_sin_recargar_devuelve_solo_lo_que_cambia(sesion):
     datos = respuesta.json()
     assert datos["ok"]
     assert datos["mensaje"].startswith("Se cargó")
-    assert set(datos["partes"]) == {f"documento-{documento.pk}", "pasos", "avance"}
+    assert set(datos["partes"]) == {
+        f"documento-{documento.pk}",
+        "pasos",
+        "avance",
+        "descargar-formulario",
+    }
     assert "Ver soporte.pdf" in datos["partes"][f"documento-{documento.pk}"]
     assert "Reemplazar" in datos["partes"][f"documento-{documento.pk}"]
     assert "1 de " in datos["partes"]["avance"]

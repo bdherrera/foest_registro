@@ -20,7 +20,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
-from apps.convocatorias.models import TipoBeneficio
+from apps.convocatorias.models import CODIGOS_FOTO, TipoBeneficio
 from apps.nucleo.models import Contacto
 from apps.postulaciones.models import (
     BeneficioSolicitado,
@@ -41,7 +41,7 @@ BORDE = Border(*(Side(style="thin", color="B8C2E0"),) * 4)
 # Si FOEST crea un tipo con otro código, basta con agregarlo aquí.
 CODIGOS_DOCUMENTO = {
     "formulario": ("formulario", "formulario_fisico", "formulario_firmado"),
-    "foto": ("foto", "fotografia"),
+    "foto": CODIGOS_FOTO,
     "identidad": ("cedula", "documento_identidad", "identidad"),
     "diploma": ("diploma", "diploma_bachiller"),
     "icfes": ("icfes", "saber11", "saber_pro"),

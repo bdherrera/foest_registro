@@ -1,0 +1,11 @@
+<div class="aviso aviso-formulario" id="descargar-formulario">
+  {% if not pasos.0.hecho or not pasos.1.hecho %}
+    <span>Complete los pasos 1 y 2 para descargar el formulario GE-F041 diligenciado que debe firmar.</span>
+  {% elif falta_foto %}
+    <span>Primero tome o cargue su <strong>foto 3x4</strong> en la lista de abajo: sale impresa en el formulario. Después podrá descargarlo.</span>
+    <button type="button" class="boton-pequeno" disabled>Descargar formulario</button>
+  {% else %}
+    <span>El <strong>formulario firmado</strong> se genera con sus datos: descárguelo, imprímalo, fírmelo y cárguelo escaneado o en foto.</span>
+    <a class="boton boton-pequeno" href="{% url 'portal:formulario' postulacion.pk %}">Descargar formulario</a>
+  {% endif %}
+</div>

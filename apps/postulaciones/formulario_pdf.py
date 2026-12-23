@@ -1,4 +1,4 @@
-"""Formulario GE-F041 v3 (noviembre de 2025) diligenciado en PDF, para pegar la foto y firmar.
+"""Formulario GE-F041 v3 (noviembre de 2025) diligenciado en PDF, con la foto y para firmar.
 
 Reproduce las secciones y el orden del formato oficial con los datos que el estudiante
 registró en la plataforma. El código del formulario permite a FOEST cotejar el escaneado
@@ -15,12 +15,21 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import LEGAL
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
-from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import (
+    Image,
+    KeepTogether,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
 from apps.convocatorias.models import TipoBeneficio, Tramite
 
 from . import formulario as servicio
 from .models import (
+    Archivo,
     DatosAcademicos,
     FormularioSolicitud,
     ModalidadBeneficio,
@@ -244,7 +253,7 @@ def _encabezado() -> Table:
     return tabla
 
 
-def _uso_foest_y_foto() -> Table:
+def _uso_foest_y_foto(imagen: bytes | None) -> Table:
     uso = Table(
         [
             [_p("<b>Espacio para uso exclusivo del FOEST</b>"), _p("Fecha: ____ / ____ / ______")],
@@ -254,17 +263,19 @@ def _uso_foest_y_foto() -> Table:
         rowHeights=[None, 0.9 * cm],
     )
     uso.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.4, LINEA)]))
-    foto = Table(
-        [[_p("PEGUE SU FOTO AQUÍ<br/>(OBLIGATORIO)<br/>3 × 4", "n")]],
-        colWidths=[3.4 * cm],
-        rowHeights=[3.2 * cm],
-    )
+    if imagen:
+        contenido, ancho, alto = Image(io.BytesIO(imagen), 3 * cm, 4 * cm), 3 * cm, 4 * cm
+    else:
+        contenido = _p("PEGUE SU FOTO AQUÍ<br/>(OBLIGATORIO)<br/>3 × 4", "n")
+        ancho, alto = 3.4 * cm, 3.2 * cm
+    foto = Table([[contenido]], colWidths=[ancho], rowHeights=[alto])
     foto.setStyle(
         TableStyle(
             [
                 ("BOX", (0, 0), (-1, -1), 0.8, colors.black),
                 ("ALIGN", (0, 0), (-1, -1), "CENTER"),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("PADDING", (0, 0), (-1, -1), 0 if imagen else 3),
             ]
         )
     )
@@ -567,7 +578,7 @@ def _seccion_declaraciones_y_chequeo(persona, f) -> list:
     ]
 
 
-def _contenido(postulacion: Postulacion) -> list:
+def _contenido(postulacion: Postulacion, imagen: bytes | None) -> list:
     persona = postulacion.persona
     contacto = persona.contactos.order_by("-actualizado_en").first()
     f = FormularioSolicitud.objects.filter(postulacion=postulacion).first()
@@ -579,7 +590,7 @@ def _contenido(postulacion: Postulacion) -> list:
     return [
         _encabezado(),
         Spacer(1, 4),
-        _uso_foest_y_foto(),
+        _uso_foest_y_foto(imagen),
         Spacer(1, 3),
         _p(
             "<b>LEA ATENTAMENTE ANTES DE DILIGENCIAR EL FORMULARIO.</b> Por favor diligencie "
@@ -599,7 +610,12 @@ def _contenido(postulacion: Postulacion) -> list:
     ]
 
 
-def generar(postulacion: Postulacion) -> bytes:
+def generar(postulacion: Postulacion, foto: Archivo | None = None) -> bytes:
+    """El PDF listo para firmar. Sin foto deja el recuadro para pegarla a mano."""
+    imagen = None
+    if foto:
+        with foto.archivo.open("rb") as archivo:
+            imagen = archivo.read()
     generado = timezone.localtime().strftime("%d/%m/%Y %H:%M")
 
     def pie(lienzo, documento):
@@ -626,5 +642,5 @@ def generar(postulacion: Postulacion) -> bytes:
         title=f"{CODIGO} Formulario de solicitud FOEST {postulacion.convocatoria.periodo}",
         author="FOEST · Alcaldía de Tocancipá",
     )
-    documento.build(_contenido(postulacion), onFirstPage=pie, onLaterPages=pie)
+    documento.build(_contenido(postulacion, imagen), onFirstPage=pie, onLaterPages=pie)
     return salida.getvalue()
