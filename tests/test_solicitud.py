@@ -1,6 +1,7 @@
 """Formulario de solicitud GE-F041 en línea."""
 
 import datetime
+from decimal import Decimal
 
 import openpyxl
 import pytest
@@ -17,7 +18,7 @@ from apps.postulaciones.models import (
     FormularioSolicitud,
     Postulacion,
 )
-from apps.postulaciones.textos import AYUDA_BENEFICIOS
+from apps.postulaciones.textos import AYUDA_BENEFICIOS, MENSAJE_PROMEDIO_INVALIDO
 from tests.conftest import completar_formulario, programa_ficticio
 
 pytestmark = pytest.mark.django_db
@@ -569,3 +570,29 @@ def test_grupo_poblacional_es_obligatorio_y_se_puede_no_responder(client, borrad
     assert f.grupos_poblacionales == ["no_responde"]
     assert f.autoriza_datos_sensibles is False
     assert not formulario.faltantes_por_fase(borrador)["datos"]
+
+
+@pytest.mark.parametrize(
+    ("escrito", "guardado"),
+    [("4,2", "4.20"), ("4.2", "4.20"), (" 4,25 ", "4.25"), ("5", "5.00"), ("", None)],
+)
+def test_promedio_de_once_acepta_coma_o_punto(client, borrador, escrito, guardado):
+    client.post(_url(borrador, "estudios"), _datos_post(promedio_once=escrito))
+    promedio = FormularioSolicitud.objects.get(postulacion=borrador).promedio_once
+    assert promedio == (Decimal(guardado) if guardado else None)
+
+
+@pytest.mark.parametrize("escrito", ["42", "84", "5,1", "-1", "4,256", "4,2,1", "cuatro", "NaN"])
+def test_promedio_de_once_invalido_muestra_un_ejemplo(client, borrador, escrito):
+    respuesta = client.post(_url(borrador, "estudios"), _datos_post(promedio_once=escrito))
+    assert respuesta.status_code == 200
+    assert MENSAJE_PROMEDIO_INVALIDO in respuesta.content.decode()
+    formulario_guardado = FormularioSolicitud.objects.filter(postulacion=borrador).first()
+    assert formulario_guardado is None or formulario_guardado.promedio_once is None
+
+
+def test_promedio_de_once_muestra_el_ejemplo_y_lo_guardado_con_coma(client, borrador):
+    pagina = client.get(_url(borrador, "estudios")).content.decode()
+    assert 'placeholder="Ej.: 4,2"' in pagina
+    client.post(_url(borrador, "estudios"), _datos_post(promedio_once="4,2"))
+    assert 'value="4,20"' in client.get(_url(borrador, "estudios")).content.decode()
