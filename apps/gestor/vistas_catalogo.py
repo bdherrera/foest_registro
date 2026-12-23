@@ -11,6 +11,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from apps.catalogos import snies
 from apps.catalogos.models import CargaSnies, EstadoCarga, Institucion, Programa
 from apps.catalogos.tasks import importar_snies
 from apps.nucleo.models import RegistroAuditoria
@@ -46,6 +47,27 @@ def catalogo(request: HttpRequest) -> HttpResponse:
             "en_proceso": _en_proceso(),
         },
     )
+
+
+@coordinador_requerido
+@require_GET
+def descargar(request: HttpRequest) -> HttpResponse:
+    """Excel con los programas que hoy pueden elegir los estudiantes."""
+    contenido = snies.exportar()
+    RegistroAuditoria.objects.create(
+        usuario=request.user,
+        accion="catalogo.descargar_snies",
+        objeto_tipo="catalogos.Programa",
+        objeto_id="",
+        ip=ip_cliente(request),
+    )
+    respuesta = HttpResponse(
+        contenido,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    nombre = f"Programas SNIES FOEST {timezone.localdate():%Y-%m-%d}.xlsx"
+    respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+    return respuesta
 
 
 def _error(archivo) -> str:

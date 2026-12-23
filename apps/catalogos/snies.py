@@ -7,6 +7,7 @@ listado quedan inactivos para que no se ofrezcan, sin romper postulaciones antig
 
 from __future__ import annotations
 
+import io
 from dataclasses import dataclass
 from typing import BinaryIO
 from zipfile import BadZipFile
@@ -149,3 +150,47 @@ def importar(archivo: str | BinaryIO, forzar: bool = False) -> Resultado:
         .update(activo=False)
     )
     return Resultado(len(nuevos), len(actualizados), inactivos, len(instituciones))
+
+
+# Cómo se escribe cada nivel al exportar, para que ``nivel_de`` lo reconozca al volver a cargarlo.
+NIVEL_EN_LISTADO = {
+    NivelFormacion.TECNICO: ("Formación técnica profesional", "Pregrado"),
+    NivelFormacion.TECNOLOGO: ("Tecnológico", "Pregrado"),
+    NivelFormacion.PROFESIONAL: ("Universitario", "Pregrado"),
+    NivelFormacion.POSGRADO: ("Posgrado", "Posgrado"),
+}
+
+
+def exportar() -> bytes:
+    """Excel con los programas que hoy se ofrecen, con las mismas columnas que se importan."""
+    import openpyxl
+
+    libro = openpyxl.Workbook(write_only=True)
+    hoja = libro.create_sheet(HOJA)
+    hoja.freeze_panes = "A2"
+    for letra, ancho in zip("ABCDEFGHI", (50, 14, 60, 12, 30, 14, 18, 22, 26), strict=True):
+        hoja.column_dimensions[letra].width = ancho
+    hoja.append(list(COLUMNAS.values()))
+    programas = (
+        Programa.objects.filter(activo=True)
+        .exclude(snies="")
+        .select_related("institucion")
+        .order_by("institucion__nombre_oficial", "nombre", "snies")
+    )
+    for p in programas.iterator():
+        formacion, academico = NIVEL_EN_LISTADO[p.nivel]
+        datos = {
+            "institucion": p.institucion.nombre_oficial,
+            "snies": int(p.snies) if p.snies.isdecimal() else p.snies,
+            "nombre": p.nombre,
+            "estado": "Activo",
+            "nivel": formacion,
+            "nivel_academico": academico,
+            "modalidad": p.modalidad,
+            "departamento": p.departamento,
+            "municipio": p.municipio,
+        }
+        hoja.append([datos[campo] for campo in COLUMNAS])
+    salida = io.BytesIO()
+    libro.save(salida)
+    return salida.getvalue()
