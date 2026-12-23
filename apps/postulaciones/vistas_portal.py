@@ -6,8 +6,9 @@ from pathlib import PurePath
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.http import FileResponse, Http404, HttpRequest, HttpResponse
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_sameorigin
@@ -170,26 +171,14 @@ def postulacion(request: HttpRequest, pk) -> HttpResponse:
         )
     )
     filas = [(d, _puede_cargar(d)) for d in documentos]
-    obligatorios = [d for d in documentos if d.requisito.obligatorio]
-    cargados = [d for d in obligatorios if d.archivo_id]
-    academicos = _academicos(postulacion)
-    pasos = _pasos(postulacion, academicos, len(cargados), len(obligatorios))
-    paso_actual = _paso_actual(request, pasos)
-    for paso in pasos:
-        paso["actual"] = paso["clave"] == paso_actual
     return render(
         request,
         "portal/postulacion.html",
         {
             "postulacion": postulacion,
-            "pasos": pasos,
-            "paso_actual": paso_actual,
-            "academicos": academicos,
+            **_contexto_avance(request, postulacion, documentos),
             "faltan_formulario": formulario_ge.faltantes(postulacion),
             "filas": filas,
-            "total_obligatorios": len(obligatorios),
-            "total_cargados": len(cargados),
-            "en_borrador": postulacion.estado == P.BORRADOR,
             "en_subsanacion": postulacion.estado == P.SUBSANACION,
             "beneficios": postulacion.beneficios.all(),
             "admite_radicado": postulacion.estado in servicios.ESTADOS_ADMITEN_RADICADO,
@@ -204,6 +193,23 @@ def postulacion(request: HttpRequest, pk) -> HttpResponse:
     )
 
 
+def _contexto_avance(request: HttpRequest, postulacion: Postulacion, documentos: list) -> dict:
+    """Pasos y conteo de documentos obligatorios, que cambian con cada cargue."""
+    obligatorios = [d for d in documentos if d.requisito.obligatorio]
+    cargados = [d for d in obligatorios if d.archivo_id]
+    pasos = _pasos(postulacion, len(cargados), len(obligatorios))
+    paso_actual = _paso_actual(request, pasos)
+    for paso in pasos:
+        paso["actual"] = paso["clave"] == paso_actual
+    return {
+        "pasos": pasos,
+        "paso_actual": paso_actual,
+        "total_obligatorios": len(obligatorios),
+        "total_cargados": len(cargados),
+        "en_borrador": postulacion.estado == P.BORRADOR,
+    }
+
+
 @persona_requerida
 @require_POST
 def cargar(request: HttpRequest, pk) -> HttpResponse:
@@ -213,17 +219,19 @@ def cargar(request: HttpRequest, pk) -> HttpResponse:
         postulacion__persona=request.persona,
     )
     subido = request.FILES.getlist("archivo")
+    error = ""
     if not subido:
-        messages.error(request, "Elija un archivo para cargar")
+        error = "Elija un archivo para cargar"
     elif not _puede_cargar(documento):
-        messages.error(request, "Este documento no admite un archivo nuevo en este momento")
+        error = "Este documento no admite un archivo nuevo en este momento"
     else:
         try:
             servicios.cargar_archivo(documento, subido, request.user)
-            messages.success(request, f"Se cargó {documento.requisito.tipo_documento}")
-        except (servicios.ReglaIncumplida, TransicionNoPermitida) as error:
-            messages.error(request, str(error))
-    return _a_documentos(documento.postulacion_id)
+        except (servicios.ReglaIncumplida, TransicionNoPermitida) as fallo:
+            error = str(fallo)
+    return _responder_documento(
+        request, documento, error, f"Se cargó {documento.requisito.tipo_documento}"
+    )
 
 
 @persona_requerida
@@ -231,11 +239,40 @@ def cargar(request: HttpRequest, pk) -> HttpResponse:
 def reemplazar(request: HttpRequest, pk) -> HttpResponse:
     """Un documento reutilizado de otro periodo vuelve a pedirse (por ejemplo, cambió la cédula)."""
     documento = get_object_or_404(DocumentoRequerido, pk=pk, postulacion__persona=request.persona)
+    error = ""
     try:
         maquina_documento.transicionar(documento, D.PENDIENTE, request.user)
-    except TransicionNoPermitida as error:
-        messages.error(request, str(error))
-    return _a_documentos(documento.postulacion_id)
+    except TransicionNoPermitida as fallo:
+        error = str(fallo)
+    return _responder_documento(request, documento, error)
+
+
+def _responder_documento(
+    request: HttpRequest, documento: DocumentoRequerido, error: str, exito: str = ""
+) -> HttpResponse:
+    """Con JavaScript devuelve solo lo que cambió; sin él, vuelve a la lista de documentos."""
+    if request.headers.get("Accept") != "application/json":
+        if error:
+            messages.error(request, error)
+        elif exito:
+            messages.success(request, exito)
+        return _a_documentos(documento.postulacion_id)
+
+    postulacion = _mi_postulacion(request, documento.postulacion_id)
+    documentos = list(postulacion.documentos.select_related("requisito__tipo_documento", "archivo"))
+    actual = next(d for d in documentos if d.pk == documento.pk)
+    contexto = _contexto_avance(request, postulacion, documentos)
+    partes = {
+        f"documento-{actual.pk}": render_to_string(
+            "portal/_documento.html",
+            {**contexto, "d": actual, "puede_cargar": _puede_cargar(actual)},
+            request,
+        )
+    }
+    if contexto["en_borrador"]:
+        partes["pasos"] = render_to_string("portal/_pasos.html", contexto, request)
+        partes["avance"] = render_to_string("portal/_avance.html", contexto, request)
+    return JsonResponse({"ok": not error, "mensaje": error or exito, "partes": partes})
 
 
 @persona_requerida
@@ -319,7 +356,7 @@ def _academicos(postulacion: Postulacion) -> DatosAcademicos | None:
 PASOS_EN_PAGINA = ("datos", "formulario", "documentos")
 
 
-def _pasos(postulacion, academicos, cargados: int, obligatorios: int) -> list[dict]:
+def _pasos(postulacion, cargados: int, obligatorios: int) -> list[dict]:
     """Los cuatro pasos del asistente con su estado, para guiar al beneficiario.
 
     Los tres primeros se muestran de a uno en la página de la postulación; el cuarto es el

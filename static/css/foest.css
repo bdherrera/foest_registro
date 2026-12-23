@@ -351,6 +351,32 @@ tbody tr:hover { background: #fff8d1; }
 .observacion { color: var(--alerta); font-weight: 600; }
 .documento-cargue { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; }
 .documento-cargue input[type="file"] { font: inherit; font-size: .85rem; max-width: 260px; }
+.documento-error { flex-basis: 100%; margin: 0; font-weight: 600; color: var(--error); }
+
+/* Ventana emergente con el progreso de cada documento que se sube */
+.subidas {
+  position: fixed; right: 0; bottom: 0; z-index: 50; width: min(420px, 100vw); box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 10px; padding: 20px 20px 24px;
+  max-height: 100vh; overflow-y: auto; pointer-events: none;
+}
+.subida {
+  pointer-events: auto;
+  display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 14px 16px;
+  background: var(--blanco); color: var(--tinta); border: 2px solid var(--borde);
+  border-left: 6px solid var(--azul); border-radius: 10px; box-shadow: 0 10px 30px rgba(10, 20, 70, .35);
+}
+.subida-titulo { grid-column: 1; }
+.subida-cerrar {
+  grid-column: 2; grid-row: 1; margin: 0; padding: 0 8px; background: none; border: 0; box-shadow: none;
+  color: var(--tinta); font-size: 1.3rem; line-height: 1;
+}
+.subida-cerrar[hidden] { display: none; }
+.subida-estado { grid-column: 1; margin: 0; }
+.subida-porcentaje { grid-column: 2; font-weight: 700; color: var(--azul); }
+.subida-barra { grid-column: 1 / -1; width: 100%; height: 12px; accent-color: var(--azul); }
+.subida-exito { border-left-color: var(--exito); }
+.subida-error { border-left-color: var(--error); }
+.subida-error .subida-estado { color: var(--error); font-weight: 600; }
 .enviar { margin-top: 24px; text-align: center; }
 .visualmente-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .documento-cargue input[type="file"]::file-selector-button {

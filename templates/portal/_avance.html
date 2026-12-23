@@ -1,0 +1,6 @@
+<div id="avance">
+  <div class="progreso" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total_obligatorios }}" aria-valuenow="{{ total_cargados }}" aria-label="Documentos obligatorios cargados">
+    <div class="progreso-barra" style="width: {% widthratio total_cargados total_obligatorios 100 %}%"></div>
+  </div>
+  <p class="texto-suave">{{ total_cargados }} de {{ total_obligatorios }} documentos obligatorios cargados. Cargue un PDF, o una o varias fotos del documento (por ejemplo, la cédula por ambas caras): las fotos se unen en un solo PDF. El PDF puede pesar hasta 10 MB y las fotos hasta 50 MB en total. Debe conservar el documento físico de todo lo que cargue.</p>
+</div>
