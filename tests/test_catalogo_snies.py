@@ -141,3 +141,36 @@ def test_pasa_por_el_antivirus(sesion, monkeypatch):
 def test_encuentra_las_columnas_en_otra_hoja_y_con_titulos_arriba():
     resultado = snies.importar(io.BytesIO(_excel(hoja="Hoja1", titulos=3)))
     assert resultado.nuevos == 3
+
+
+def test_descarga_los_programas_cargados_y_se_pueden_volver_a_cargar(sesion):
+    niveles = ["Formación técnica profesional", "Tecnológico", "Universitario", "Maestría"]
+    snies.importar(io.BytesIO(_excel(cantidad=5)))
+    for programa, nivel in zip(Programa.objects.order_by("snies"), niveles, strict=False):
+        programa.nivel = snies.nivel_de(nivel, "")
+        programa.municipio = "Tocancipá"
+        programa.save()
+    Programa.objects.filter(snies="104").update(activo=False)
+    antes = list(Programa.objects.order_by("snies").values("snies", "nombre", "nivel", "municipio"))
+
+    respuesta = sesion.get(reverse("gestor:descargar_catalogo"))
+    assert ".xlsx" in respuesta["Content-Disposition"]
+    hoja = openpyxl.load_workbook(io.BytesIO(respuesta.content))["Programas"]
+    codigos = [fila[1] for fila in hoja.iter_rows(min_row=2, values_only=True)]
+    assert codigos == [100, 101, 102, 103]  # el inactivo no sale
+
+    resultado = snies.importar(io.BytesIO(respuesta.content))
+    assert (resultado.nuevos, resultado.actualizados, resultado.inactivos) == (0, 4, 0)
+    despues = Programa.objects.order_by("snies").values("snies", "nombre", "nivel", "municipio")
+    assert list(despues) == antes
+
+
+@pytest.mark.parametrize("actor", ["dueno", "revisor", "administrador"])
+def test_los_demas_roles_no_descargan_el_catalogo(client, usuarios, actor):
+    client.force_login(usuarios[actor])
+    assert client.get(reverse("gestor:descargar_catalogo")).status_code == 403
+
+
+def test_sin_programas_no_sale_el_boton_de_descarga(sesion):
+    pagina = sesion.get(reverse("gestor:catalogo")).content.decode()
+    assert reverse("gestor:descargar_catalogo") not in pagina

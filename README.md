@@ -363,7 +363,7 @@ El libro trae la hoja `BASE DE DATOS`, con las columnas de la base oficial 2026-
 
 ### Cargar el catálogo de programas (SNIES)
 
-Sin este catálogo los estudiantes no pueden elegir universidad ni programa. El Coordinador lo carga desde el gestor, en **Universidades y programas (SNIES)** (`/gestor/catalogo/`): sube el Excel y una tarea en segundo plano lo importa. También se puede por consola:
+Sin este catálogo los estudiantes no pueden elegir universidad ni programa. El Coordinador lo carga desde el gestor, en **Universidades y programas (SNIES)** (`/gestor/catalogo/`): sube el Excel y una tarea en segundo plano lo importa. También puede descargar en Excel los programas cargados; ese archivo sirve para volver a cargarlo. Por consola:
 
 ```bash
 docker compose exec web python manage.py importar_programas datos/Programas.xlsx

@@ -15,6 +15,7 @@ urlpatterns = [
     ),
     path("", vistas.bandeja, name="bandeja"),
     path("catalogo/", vistas_catalogo.catalogo, name="catalogo"),
+    path("catalogo/descargar/", vistas_catalogo.descargar, name="descargar_catalogo"),
     path("catalogo/cargar/", vistas_catalogo.cargar, name="cargar_catalogo"),
     path("exportar/", vistas.exportar, name="exportar"),
     path("postulaciones/<uuid:pk>/", vistas.postulacion, name="postulacion"),

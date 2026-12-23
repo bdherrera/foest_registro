@@ -8,6 +8,7 @@
 <div class="tarjeta">
   {% if programas %}
     <p>Los estudiantes pueden elegir entre <strong>{{ programas }}</strong> programas de <strong>{{ instituciones }}</strong> instituciones.</p>
+    <p><a class="boton boton-secundario boton-pequeno" href="{% url 'gestor:descargar_catalogo' %}">Descargar programas cargados (Excel)</a></p>
   {% else %}
     <div class="aviso"><span>El catálogo está vacío: los estudiantes no pueden elegir su universidad ni terminar el formulario. Cargue el listado del SNIES.</span></div>
   {% endif %}
