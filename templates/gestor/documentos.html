@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block titulo %}Documentos que cumplieron · Gestor FOEST{% endblock %}
+{% block contenido %}
+<div class="cabecera-postulacion">
+  <p><a href="{% url 'gestor:bandeja' %}">← Bandeja</a></p>
+  <h1 class="titulo-franja">Documentos que cumplieron</h1>
+</div>
+<div class="tarjeta">
+  <form method="get" class="filtros">
+    <div>
+      <label for="buscar">Buscar</label>
+      <input type="search" id="buscar" name="q" value="{{ q }}" placeholder="Cédula, nombre o radicado">
+    </div>
+    <div>
+      <label for="filtro-tipo">Tipo de documento</label>
+      <select id="filtro-tipo" name="tipo">
+        <option value="">Todos</option>
+        {% for t in tipos %}<option value="{{ t.codigo }}"{% if t.codigo == tipo %} selected{% endif %}>{{ t }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="filtro-periodo">Convocatoria</label>
+      <select id="filtro-periodo" name="periodo">
+        <option value="">Todas</option>
+        {% for c in convocatorias %}<option value="{{ c.periodo }}"{% if c.periodo == periodo %} selected{% endif %}>{{ c.periodo }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="filtro-postulacion">Postulaciones</label>
+      <select id="filtro-postulacion" name="postulacion">
+        <option value="">Todas</option>
+        <option value="cumple"{% if solo_cumplen %} selected{% endif %}>Solo las que cumplen</option>
+      </select>
+    </div>
+    <button type="submit">Filtrar</button>
+  </form>
+</div>
+
+<div class="gestor consulta">
+  <section>
+    <h2>{{ pagina.paginator.count }} {{ pagina.paginator.count|pluralize:"postulación,postulaciones" }}</h2>
+    {% for p in pagina %}
+      <details class="expediente"{% if p.pk == elegido.postulacion_id or pagina.paginator.count == 1 %} open{% endif %}>
+        <summary>
+          <strong>{{ p.persona }}</strong>
+          <small class="texto-suave">{{ p.persona.tipo_documento }} {{ p.persona.numero_documento }} · {{ p.convocatoria.periodo }} · {{ p.cumplidos|length }} documento{{ p.cumplidos|length|pluralize }}</small>
+          <span class="etiqueta etiqueta-{{ p.estado }}">{{ p.get_estado_display }}</span>
+        </summary>
+        <ul class="lista">
+          {% for d in p.cumplidos %}
+            <li{% if d == elegido %} class="elegido"{% endif %}><a href="{% querystring ver=d.pk %}#visor"{% if d == elegido %} aria-current="true"{% endif %}>{{ d.requisito.tipo_documento }}</a></li>
+          {% endfor %}
+        </ul>
+        <p><a href="{% url 'gestor:postulacion' p.pk %}">Ir a la postulación</a></p>
+      </details>
+    {% empty %}
+      <p>No hay documentos que cumplan con ese filtro.</p>
+    {% endfor %}
+    {% if pagina.has_other_pages %}
+      <nav class="paginas" aria-label="Páginas">
+        {% if pagina.has_previous %}<a href="{% querystring pagina=pagina.previous_page_number ver=None %}">← Anteriores</a>{% endif %}
+        <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+        {% if pagina.has_next %}<a href="{% querystring pagina=pagina.next_page_number ver=None %}">Siguientes →</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
+
+  <section class="visor" id="visor">
+    {% if elegido %}
+      {% url 'gestor:ver_archivo' elegido.archivo_id as url_archivo %}
+      <h2>{{ elegido.requisito.tipo_documento }}</h2>
+      <p>{{ elegido.postulacion.persona }} · {{ elegido.postulacion.persona.tipo_documento }} {{ elegido.postulacion.persona.numero_documento }}</p>
+      <p class="texto-suave">
+        Versión {{ elegido.archivo.version }}, subida el {{ elegido.archivo.creado_en|date:"d/m/Y H:i" }}.
+        {% if aprobacion %}Marcado Cumple por {{ aprobacion.revisor }} el {{ aprobacion.creado_en|date:"d/m/Y H:i" }}.{% elif elegido.estado == "reutilizado" %}Copia aprobada en una postulación anterior.{% endif %}
+      </p>
+      <div class="paginas">
+        {% if anterior %}<a href="{% querystring ver=anterior %}#visor">← Documento anterior</a>{% endif %}
+        <a href="{{ url_archivo }}" target="_blank" rel="noopener">Abrir en otra pestaña</a>
+        {% if siguiente %}<a href="{% querystring ver=siguiente %}#visor">Documento siguiente →</a>{% endif %}
+      </div>
+      {% if elegido.archivo.es_imagen %}
+        <img src="{{ url_archivo }}" alt="{{ elegido.requisito.tipo_documento }}">
+      {% else %}
+        <iframe src="{{ url_archivo }}" title="{{ elegido.requisito.tipo_documento }}"></iframe>
+      {% endif %}
+    {% else %}
+      <h2>Vista del documento</h2>
+      <p>Elija una persona de la lista y luego el documento que quiere ver.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

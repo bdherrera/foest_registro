@@ -29,7 +29,7 @@ Hay dos tipos de usuario con dos puertas de entrada distintas:
 | Quién | Entra por | Cómo se autentica | Qué hace |
 | --- | --- | --- | --- |
 | Beneficiario (estudiante) | `/ingreso/` → `/portal/` | Correo y código de 6 dígitos de un solo uso | Completa sus datos y el formulario de solicitud, carga soportes, envía la postulación, corrige lo observado |
-| Personal FOEST (Revisor, Coordinador) | `/gestor/entrar/` → `/gestor/` | Correo y contraseña de Django | Bandeja de postulaciones, visor de soportes, valida u observa documentos, registra el radicado, calcula beneficios, decide, exporta a Excel |
+| Personal FOEST (Revisor, Coordinador) | `/gestor/entrar/` → `/gestor/` | Correo y contraseña de Django | Bandeja de postulaciones, visor de soportes, valida u observa documentos, registra el radicado, calcula beneficios, decide, exporta a Excel, consulta los documentos que cumplieron |
 | Administrador | `/admin/` | Correo y contraseña | Catálogos, convocatorias, regímenes, requisitos, reglas de cálculo |
 
 Los roles son grupos de Django (`Beneficiario`, `Revisor FOEST`, `Coordinador FOEST`, `Administrador`), creados por la migración `nucleo/0002_crear_roles`. Las cuentas del personal **no** reciben códigos por correo: solo entran con contraseña.

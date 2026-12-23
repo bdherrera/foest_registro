@@ -593,3 +593,15 @@ p.campo-error input, p.campo-error select, p.campo-error textarea { border-color
   .etiqueta-ayuda { position: relative; }
   .etiqueta-ayuda .ayuda-burbuja { left: 0; right: 0; }
 }
+
+/* Consulta de documentos que cumplieron: lista por persona y visor */
+.consulta { grid-template-columns: 360px minmax(0, 1fr); margin-top: 18px; }
+.expediente { border: 2px solid var(--borde); border-radius: 10px; padding: 10px 12px; }
+.expediente + .expediente { margin-top: 10px; }
+.expediente[open] { border-color: var(--azul); }
+.expediente summary { cursor: pointer; }
+.expediente summary small { display: block; margin: 2px 0 4px; }
+.expediente .lista { margin-top: 10px; }
+.expediente p { margin: 10px 0 0; font-size: .88rem; }
+.paginas { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin: 12px 0; font-size: .9rem; }
+@media (max-width: 1100px) { .consulta { grid-template-columns: minmax(0, 1fr); } }
