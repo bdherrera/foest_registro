@@ -21,3 +21,20 @@ def gestor_requerido(vista: Callable[..., HttpResponse]) -> Callable[..., HttpRe
         return vista(request, *args, **kwargs)
 
     return envoltura
+
+
+def es_coordinador(usuario) -> bool:
+    return usuario.groups.filter(name=roles.COORDINADOR).exists()
+
+
+def coordinador_requerido(vista: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
+    """Solo el Coordinador FOEST."""
+
+    @gestor_requerido
+    @wraps(vista)
+    def envoltura(request: HttpRequest, *args: object, **kwargs: object) -> HttpResponse:
+        if not es_coordinador(request.user):
+            raise PermissionDenied
+        return vista(request, *args, **kwargs)
+
+    return envoltura

@@ -28,7 +28,7 @@ from apps.postulaciones.models import (
 from apps.reportes import exportar as exportar_excel
 
 from .formularios import CalculoForm, RevisionForm, TramiteForm
-from .permisos import gestor_requerido
+from .permisos import es_coordinador, gestor_requerido
 
 P = EstadoPostulacion
 EN_BANDEJA = (P.PRESENTADA, P.EN_REVISION, P.SUBSANACION, P.CASO_JUNTA, P.CASO_DNP)
@@ -59,6 +59,7 @@ def bandeja(request: HttpRequest) -> HttpResponse:
             "postulaciones": postulaciones[:200],
             "estados": P.choices,
             "convocatorias": Convocatoria.objects.order_by("-periodo"),
+            "es_coordinador": es_coordinador(request.user),
             **filtros,
         },
     )

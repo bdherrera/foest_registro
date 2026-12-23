@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block titulo %}Catálogo SNIES · Gestor FOEST{% endblock %}
+{% block contenido %}
+<div class="cabecera-postulacion">
+  <p><a href="{% url 'gestor:bandeja' %}">← Bandeja</a></p>
+  <h1 class="titulo-franja">Universidades y programas (SNIES)</h1>
+</div>
+<div class="tarjeta">
+  {% if programas %}
+    <p>Los estudiantes pueden elegir entre <strong>{{ programas }}</strong> programas de <strong>{{ instituciones }}</strong> instituciones.</p>
+  {% else %}
+    <div class="aviso"><span>El catálogo está vacío: los estudiantes no pueden elegir su universidad ni terminar el formulario. Cargue el listado del SNIES.</span></div>
+  {% endif %}
+
+  <h2>Cargar un listado actualizado</h2>
+  <p class="texto-suave">Suba el Excel (.xlsx) de programas descargado del SNIES, de hasta 20 MB. Los programas se agregan o actualizan por su código. Los que ya no estén activos dejan de ofrecerse, pero se conservan en las postulaciones que los usan.</p>
+  {% if en_proceso %}
+    <div class="aviso"><span>Hay una carga en proceso. Esta página se actualiza sola.</span></div>
+    <script>setTimeout(() => window.location.reload(), 5000);</script>
+  {% else %}
+    <form method="post" enctype="multipart/form-data" action="{% url 'gestor:cargar_catalogo' %}" class="documento-cargue">{% csrf_token %}
+      <label for="archivo-snies" class="visualmente-oculto">Archivo de Excel del SNIES</label>
+      <input type="file" id="archivo-snies" name="archivo" accept=".xlsx" required>
+      <button type="submit">Cargar listado</button>
+    </form>
+  {% endif %}
+
+  {% if cargas %}
+    <h2>Últimas cargas</h2>
+    <div class="tabla-contenedor">
+      <table class="tabla-tarjetas">
+        <thead><tr><th>Fecha</th><th>Archivo</th><th>Quién</th><th>Estado</th><th>Resultado</th></tr></thead>
+        <tbody>
+        {% for c in cargas %}
+          <tr>
+            <td data-label="Fecha">{{ c.creado_en|date:"d/m/Y H:i" }}</td>
+            <td data-label="Archivo">{{ c.nombre_original }}</td>
+            <td data-label="Quién">{{ c.subido_por }}</td>
+            <td data-label="Estado">{{ c.get_estado_display }}</td>
+            <td data-label="Resultado">{{ c.mensaje|default:"—" }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

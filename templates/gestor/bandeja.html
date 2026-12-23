@@ -2,6 +2,7 @@
 {% block titulo %}Bandeja · Gestor FOEST{% endblock %}
 {% block contenido %}
 <h1 class="titulo-franja">Postulaciones por revisar</h1>
+{% if es_coordinador %}<p><a class="boton boton-secundario boton-pequeno" href="{% url 'gestor:catalogo' %}">Universidades y programas (SNIES)</a></p>{% endif %}
 <div class="tarjeta">
   <form method="get" class="filtros">
     <div>
