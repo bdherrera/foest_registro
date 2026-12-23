@@ -14,6 +14,7 @@ from django.core.cache import cache
 from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Q
+from django.template.loader import render_to_string
 from django.utils import timezone
 
 from . import roles
@@ -90,14 +91,19 @@ def solicitar_codigo(correo: str, ip: str | None) -> None:
             huella=_huella(correo, codigo),
             expira_en=timezone.now() + VIGENCIA_CODIGO,
         )
+    minutos_vigencia = VIGENCIA_CODIGO // datetime.timedelta(minutes=1)
     send_mail(
         subject="Su código de ingreso a FOEST",
         message=(
-            f"Su código de ingreso es {codigo}. Vence en 10 minutos.\n\n"
+            f"Su código de ingreso es {codigo}. Vence en {minutos_vigencia} minutos.\n\n"
             "Si usted no lo pidió, ignore este mensaje."
         ),
         from_email=None,
         recipient_list=[correo],
+        html_message=render_to_string(
+            "correos/codigo_acceso.html",
+            {"codigo": codigo, "minutos_vigencia": minutos_vigencia},
+        ),
     )
 
 

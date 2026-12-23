@@ -36,6 +36,22 @@ def _datos(**cambios):
 
 
 @pytest.mark.django_db
+def test_correo_de_codigo_incluye_version_html_y_texto():
+    acceso.solicitar_codigo("beneficiario@ejemplo.com", None)
+
+    assert len(mail.outbox) == 1
+    mensaje = mail.outbox[0]
+    assert mensaje.subject == "Su código de ingreso a FOEST"
+    codigo = _codigo_enviado()
+    assert "10 minutos" in mensaje.body
+    [(html, mime)] = mensaje.alternatives
+    assert mime == "text/html"
+    assert codigo in html
+    assert "Alcaldía de Tocancipá" in html
+    assert "10 minutos" in html
+
+
+@pytest.mark.django_db
 def test_codigo_correcto_crea_cuenta_de_beneficiario():
     acceso.solicitar_codigo("Nuevo@Ejemplo.com", "10.0.0.1")
     assert not Usuario.objects.filter(email="nuevo@ejemplo.com").exists()
