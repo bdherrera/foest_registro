@@ -2,9 +2,9 @@
 {$DOMINIO} {
 	encode gzip
 
-	# Soportes de hasta 10 MB (varias fotos juntas): margen para el formulario completo.
+	# Varias fotos de celular juntas suman hasta 50 MB: margen para el formulario completo.
 	request_body {
-		max_size 25MB
+		max_size 60MB
 	}
 
 	reverse_proxy web:8000

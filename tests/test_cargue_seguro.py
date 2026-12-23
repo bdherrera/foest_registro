@@ -13,6 +13,7 @@ from django.urls import reverse
 from PIL import Image
 
 from apps.postulaciones import cargue_seguro as cs
+from apps.postulaciones import servicios
 from apps.postulaciones.models import Postulacion
 
 PDF = b"%PDF-1.4 prueba"
@@ -179,3 +180,37 @@ def test_si_el_antivirus_falla_no_se_guarda(
     documento.refresh_from_db()
     assert documento.archivo is None
     assert any("antivirus" in str(m) for m in respuesta.wsgi_request._messages)
+
+
+def _foto_pesada(peso: int) -> bytes:
+    """Foto válida que pesa lo de una de celular (relleno después del final del JPEG)."""
+    foto = _foto()
+    return foto + b"0" * (peso - len(foto))
+
+
+@pytest.mark.django_db
+def test_varias_fotos_de_celular_se_aceptan_aunque_sumen_mas_de_10_mb(
+    client, persona, beneficiario, convocatoria, requisitos
+):
+    client.force_login(beneficiario)
+    client.post(reverse("portal:nueva"), {"beneficios": ["matricula"]})
+    documento = Postulacion.objects.get().documentos.first()
+    foto = _foto_pesada(5 * 1024 * 1024)
+    client.post(
+        reverse("portal:cargar", args=[documento.pk]),
+        {"archivo": [SimpleUploadedFile(f"{i}.jpg", foto) for i in range(3)]},
+    )
+    documento.refresh_from_db()
+    assert documento.archivo is not None
+    assert documento.archivo.tamano <= servicios.TAMANO_MAXIMO
+
+
+@pytest.mark.django_db
+def test_rechaza_fotos_que_superan_el_total_recibido(
+    monkeypatch, persona, beneficiario, convocatoria, requisitos
+):
+    monkeypatch.setattr(servicios, "TAMANO_MAXIMO_RECIBIDO", 1000)
+    postulacion = servicios.crear_postulacion(persona, convocatoria, ["matricula"])
+    fotos = [SimpleUploadedFile(f"{i}.jpg", _foto_pesada(800)) for i in range(2)]
+    with pytest.raises(servicios.ReglaIncumplida, match="50 MB"):
+        servicios.cargar_archivo(postulacion.documentos.first(), fotos, beneficiario)
