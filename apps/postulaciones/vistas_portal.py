@@ -156,7 +156,7 @@ def _puede_cargar(documento: DocumentoRequerido) -> bool:
     if estado_postulacion == P.BORRADOR:
         return documento.estado in (D.PENDIENTE, D.EN_REVISION)
     if estado_postulacion == P.SUBSANACION:
-        return documento.estado == D.SUBSANABLE
+        return documento.estado == D.SUBSANABLE or servicios.es_correccion_sin_enviar(documento)
     return False
 
 

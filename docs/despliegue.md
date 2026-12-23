@@ -33,7 +33,7 @@ y cómo se pone en marcha con `docker-compose.prod.yml`.
 | `minio` | Opcional (perfil `minio`): documentos en el mismo servidor si no hay S3. |
 
 Si TI ya tiene un proxy o balanceador con certificado, puede quitar `caddy` y enviar el tráfico
-a `web:8000` con la cabecera `X-Forwarded-Proto: https` y un límite de 25 MB por petición.
+a `web:8000` con la cabecera `X-Forwarded-Proto: https` y un límite de 60 MB por petición.
 
 ## Pasos
 

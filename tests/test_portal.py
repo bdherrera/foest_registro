@@ -7,7 +7,10 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.nucleo.estados import TransicionNoPermitida
 from apps.nucleo.models import Persona, RegistroAuditoria
+from apps.postulaciones import servicios
+from apps.postulaciones.estados import maquina_postulacion
 from apps.postulaciones.models import (
     EstadoDocumento,
     EstadoPostulacion,
@@ -356,3 +359,64 @@ def test_resumen_muestra_todo_lo_que_se_envia(sesion):
 
 def test_el_menu_tiene_mis_datos(sesion):
     assert reverse("portal:mis_datos") in sesion.get(reverse("portal:empezar")).content.decode()
+
+
+# --- Correcciones en la subsanación ---
+
+
+@pytest.fixture
+def en_subsanacion(sesion, revisor):
+    """Postulación enviada, con un documento observado y los demás sin revisar."""
+    postulacion = _iniciar(sesion)
+    _academicos(sesion, postulacion)
+    for documento in postulacion.documentos.all():
+        _cargar(sesion, documento)
+    _enviar(sesion, postulacion)
+    postulacion.refresh_from_db()
+    maquina_postulacion.transicionar(postulacion, EstadoPostulacion.EN_REVISION, revisor)
+    observado = postulacion.documentos.get(requisito__tipo_documento__codigo="matricula")
+    servicios.revisar_documento(observado, EstadoDocumento.SUBSANABLE, revisor, "Falta el sello")
+    maquina_postulacion.transicionar(postulacion, EstadoPostulacion.SUBSANACION, revisor)
+    postulacion.refresh_from_db()
+    observado.refresh_from_db()
+    return postulacion, observado
+
+
+def test_puede_cambiar_la_correccion_antes_de_enviarla(sesion, en_subsanacion):
+    postulacion, documento = en_subsanacion
+    _cargar(sesion, documento, nombre="equivocado.pdf")
+    pagina = sesion.get(reverse("portal:postulacion", args=[postulacion.pk])).content.decode()
+    assert reverse("portal:cargar", args=[documento.pk]) in pagina
+    _cargar(sesion, documento, nombre="correcto.pdf")
+    documento.refresh_from_db()
+    assert documento.archivo.nombre_original == "correcto.pdf"
+    assert documento.archivo.version == 3
+    assert documento.estado == EstadoDocumento.EN_REVISION
+
+
+def test_despues_de_enviar_las_correcciones_ya_no_se_cambian(sesion, en_subsanacion):
+    postulacion, documento = en_subsanacion
+    _cargar(sesion, documento, nombre="correcto.pdf")
+    sesion.post(reverse("portal:enviar", args=[postulacion.pk]))
+    _cargar(sesion, documento, nombre="tarde.pdf")
+    documento.refresh_from_db()
+    assert documento.archivo.nombre_original == "correcto.pdf"
+
+
+def test_en_subsanacion_no_se_cambia_lo_que_no_fue_observado(sesion, beneficiario, en_subsanacion):
+    postulacion, observado = en_subsanacion
+    otro = postulacion.documentos.exclude(pk=observado.pk).filter(archivo__isnull=False).first()
+    antes = otro.archivo_id
+    _cargar(sesion, otro, nombre="otro.pdf")
+    with pytest.raises(servicios.ReglaIncumplida):
+        servicios.cargar_archivo(otro, SimpleUploadedFile("otro.pdf", PDF), beneficiario)
+    otro.refresh_from_db()
+    assert otro.archivo_id == antes
+
+
+def test_otra_persona_no_cambia_una_correccion(sesion, en_subsanacion, otro_beneficiario):
+    _, documento = en_subsanacion
+    _cargar(sesion, documento, nombre="correcto.pdf")
+    documento.refresh_from_db()
+    with pytest.raises(TransicionNoPermitida):
+        servicios.cargar_archivo(documento, SimpleUploadedFile("ajeno.pdf", PDF), otro_beneficiario)

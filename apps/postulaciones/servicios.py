@@ -33,7 +33,10 @@ from .models import (
 from .opciones import MAXIMO_BENEFICIOS
 from .textos import MENSAJE_MAXIMO
 
-TAMANO_MAXIMO = 10 * 1024 * 1024  # 10 MB
+TAMANO_MAXIMO = 10 * 1024 * 1024  # 10 MB: lo que se guarda (el PDF final)
+# Lo que se recibe: varias fotos de celular pesan más que el PDF que resulta de unirlas. El proxy
+# debe admitir un poco más que esto (despliegue/Caddyfile).
+TAMANO_MAXIMO_RECIBIDO = 50 * 1024 * 1024
 
 
 class ReglaIncumplida(Exception):
@@ -279,6 +282,24 @@ def archivo_reutilizable(
 # --- Archivos -------------------------------------------------------------------------------
 
 
+def es_correccion_sin_enviar(documento: DocumentoRequerido) -> bool:
+    """El estudiante ya corrigió este documento, pero aún no pulsa "Enviar correcciones".
+
+    Mientras no las envíe puede cambiar el archivo. No aplica a lo que cargó antes de enviar la
+    postulación ni a un archivo que FOEST ya revisó.
+    """
+    postulacion = documento.postulacion
+    archivo = documento.archivo
+    return (
+        postulacion.estado == EstadoPostulacion.SUBSANACION
+        and documento.estado == EstadoDocumento.EN_REVISION
+        and archivo is not None
+        and postulacion.fecha_presentacion is not None
+        and archivo.creado_en > postulacion.fecha_presentacion
+        and not documento.revisiones.filter(archivo=archivo).exists()
+    )
+
+
 def cargar_archivo(
     documento: DocumentoRequerido,
     subido: UploadedFile | list[UploadedFile],
@@ -292,10 +313,17 @@ def cargar_archivo(
     if documento.postulacion.persona.usuario_id != usuario.pk:
         raise TransicionNoPermitida("No puede cargar documentos de otra persona")
     subidos = subido if isinstance(subido, list) else [subido]
-    if sum(s.size for s in subidos) > TAMANO_MAXIMO:
-        raise ReglaIncumplida("El archivo supera 10 MB")
+    if sum(s.size for s in subidos) > TAMANO_MAXIMO_RECIBIDO:
+        raise ReglaIncumplida(
+            "Lo que eligió pesa demasiado. Cargue un PDF de hasta 10 MB, o fotos que sumen "
+            "hasta 50 MB"
+        )
     try:
         contenido, nombre = cargue_seguro.preparar([(s.name, s.read()) for s in subidos])
+        if len(contenido) > TAMANO_MAXIMO:
+            raise ReglaIncumplida(
+                "El archivo supera 10 MB. Cargue uno más liviano o menos fotos por documento"
+            )
         cargue_seguro.escanear(contenido)
     except cargue_seguro.ArchivoRechazado as error:
         raise ReglaIncumplida(str(error)) from error
@@ -324,8 +352,9 @@ def _guardar_version(documento, subido, huella, nombre_original, mime, usuario):
     tipo = documento.requisito.tipo_documento
     estado = documento.estado
     if estado == EstadoDocumento.EN_REVISION:
-        # Reemplazo antes de enviar: solo mientras la postulación siga en borrador.
-        exigir_borrador(documento.postulacion)
+        # Reemplazo antes de enviar: la postulación en borrador, o una corrección sin enviar.
+        if not es_correccion_sin_enviar(documento):
+            exigir_borrador(documento.postulacion)
     elif estado not in (EstadoDocumento.PENDIENTE, EstadoDocumento.SUBSANABLE):
         raise ReglaIncumplida("Este documento no admite un archivo nuevo en su estado actual")
     version = Archivo.objects.filter(persona=persona, tipo_documento=tipo).count() + 1
