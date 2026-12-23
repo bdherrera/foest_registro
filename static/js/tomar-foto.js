@@ -114,7 +114,7 @@
 
   lista.addEventListener("click", (evento) => {
     const pulsado = evento.target.closest("[data-tomar-foto]");
-    if (pulsado) abrir(pulsado.closest(".documento"));
+    if (pulsado) void abrir(pulsado.closest(".documento")); // abrir() muestra sus propios fallos
   });
   boton("tomar").addEventListener("click", tomar);
   boton("usar").addEventListener("click", usar);
